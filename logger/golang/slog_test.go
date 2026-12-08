@@ -81,6 +81,43 @@ func TestSlogGroupsFlattenWithDots(t *testing.T) {
 	}
 }
 
+func TestSlogGroupAttrsFlattenRecursively(t *testing.T) {
+	slogger, capture := newSlogCapture(LevelDebug)
+	slogger.Info("upload attempt", slog.Group("http",
+		slog.String("path", "/api/v1/apps"),
+		slog.Group("auth", slog.String("scheme", "bearer")),
+	))
+
+	data := capture.all()[0].Data.(map[string]any)
+	if data["http.path"] != "/api/v1/apps" {
+		t.Errorf("data = %v", data)
+	}
+	if data["http.auth.scheme"] != "bearer" {
+		t.Errorf("nested groups must flatten recursively, data = %v", data)
+	}
+	if _, ok := data["http"]; ok {
+		t.Errorf("group must not appear as a nested value, data = %v", data)
+	}
+}
+
+func TestSlogEmptyGroupKeyInlines(t *testing.T) {
+	slogger, capture := newSlogCapture(LevelDebug)
+	slogger.Info("x", slog.Group("", slog.String("k", "v")))
+	data := capture.all()[0].Data.(map[string]any)
+	if data["k"] != "v" {
+		t.Errorf("empty group key must inline its attrs, data = %v", data)
+	}
+}
+
+func TestSlogGroupKeysAreRedacted(t *testing.T) {
+	slogger, capture := newSlogCapture(LevelDebug)
+	slogger.Info("x", slog.Group("http", slog.String("authorization", "Bearer abc")))
+	data := capture.all()[0].Data.(map[string]any)
+	if data["http.authorization"] != "[REDACTED]" {
+		t.Errorf("flattened keys must still redact, data = %v", data)
+	}
+}
+
 func TestSlogWithAttrsMergeWithRecordAttrs(t *testing.T) {
 	slogger, capture := newSlogCapture(LevelDebug)
 	slogger.With("service", "api").Info("x", "k", "v")

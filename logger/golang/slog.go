@@ -43,12 +43,23 @@ func (b *slogBridge) Enabled(_ context.Context, level slog.Level) bool {
 func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
 	meta := Meta{}
 	data := map[string]any{}
-	add := func(a slog.Attr) {
+	var add func(groups []string, a slog.Attr)
+	add = func(groups []string, a slog.Attr) {
 		if a.Equal(slog.Attr{}) {
 			return
 		}
 		a.Value = a.Value.Resolve()
-		key := strings.Join(append(append([]string{}, b.groups...), a.Key), ".")
+		if a.Value.Kind() == slog.KindGroup {
+			// Groups flatten into dotted keys; an empty group key inlines.
+			if a.Key != "" {
+				groups = append(groups, a.Key)
+			}
+			for _, sub := range a.Value.Group() {
+				add(groups, sub)
+			}
+			return
+		}
+		key := strings.Join(append(append([]string{}, groups...), a.Key), ".")
 		if err, ok := a.Value.Any().(error); ok {
 			if (a.Key == "error" || a.Key == "err") && meta.Err == nil {
 				meta.Err = err
@@ -60,10 +71,10 @@ func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
 		data[key] = a.Value.Any()
 	}
 	for _, a := range b.attrs {
-		add(a)
+		add(b.groups, a)
 	}
 	record.Attrs(func(a slog.Attr) bool {
-		add(a)
+		add(b.groups, a)
 		return true
 	})
 	if len(data) > 0 {
