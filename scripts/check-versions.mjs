@@ -3,6 +3,9 @@
 //   1. Logger parity — all six logger packages share one version.
 //   2. Standards parity — the standards packages carry the version declared in
 //      standards/CODING_STANDARDS.md (the single source of truth for it).
+// The Go logger (logger/golang) has no manifest to check: go.mod carries no
+// version — its version is the logger/golang/vX.Y.Z tag release.sh creates
+// from the same version as the six manifests below.
 import { readFileSync } from 'node:fs';
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8')).version;

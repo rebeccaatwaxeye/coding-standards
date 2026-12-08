@@ -24,12 +24,14 @@ This repository contains two related deliverables:
 │   ├── rust-cli/           nocturna-logger (Rust) — core, byte-identical output
 │   ├── rust-tauri/         nocturna-logger-tauri — Tauri app-data sink + IPC bridge
 │   ├── python/             nocturna-logger (Python) — stdlib-only core
+│   ├── golang/             Go module — stdlib-only core + slog.Handler adapter
 │   └── php/                nocturna/logger (PHP) — ext-json only
 └── scripts/                release.sh, release-standards.sh, check-versions.mjs
 ```
 
-All six logger packages share one version per release (checked by
-`scripts/check-versions.mjs`) and produce byte-identical output — format parity
+All seven logger packages share one version per release (the six manifests checked
+by `scripts/check-versions.mjs`; the Go module is versioned by its
+`logger/golang/vX.Y.Z` tag) and produce byte-identical output — format parity
 fixtures are asserted in every test suite. The standards version is an
 independent line: it lives in the `standards/CODING_STANDARDS.md` header (the
 single source of truth), and the installer packages derive their version from it.
@@ -92,7 +94,7 @@ syncs the package versions from the doc, runs the gates, and tags `standards-vX.
 
 | Package | Description |
 |---|---|
-| `@nocturna/logger` / `nocturna-logger` / `nocturna-logger` / `nocturna/logger` | Structured logger: levels, mandatory redaction, console/file/JSON sinks, daily rotation + retention. TypeScript is zero-dep; Rust uses chrono + regex + serde_json; Python and PHP are stdlib/ext-json only. |
+| `@nocturna/logger` / `nocturna-logger` / `nocturna-logger` / `nocturna/logger` / `logger/golang` (Go) | Structured logger: levels, mandatory redaction, console/file/JSON sinks, daily rotation + retention. TypeScript is zero-dep; Rust uses chrono + regex + serde_json; Python and Go are stdlib-only; PHP is ext-json only. The Go module also ships a `slog.Handler` adapter. |
 | `@nocturna/logger-electron` | Electron extensions: `userData` file sink, renderer→main IPC bridge, per-module renderer loggers, global error handlers. |
 | `nocturna-logger-tauri` | Tauri extensions: `app_data_dir()` file sink (7-day retention), webview→main IPC command, panic handler. |
 
@@ -133,6 +135,7 @@ Other languages run in their directories:
 (cd standards/cli && cargo test)
 (cd logger/python && python -m pytest --cov=nocturna_logger --cov-branch --cov-fail-under=90)
 (cd logger/python && ruff check .)
+(cd logger/golang && gofmt -l . && go vet ./... && go test -race -cover ./...)
 (cd logger/php && composer install && vendor/bin/phpunit)
 ```
 
@@ -142,16 +145,18 @@ Agents working in this repo should read [AGENTS.md](AGENTS.md).
 
 ## CI & Publishing
 
-- **CI** (OneDev, `.onedev-buildspec.yml`) runs on every branch update as four
+- **CI** (OneDev, `.onedev-buildspec.yml`) runs on every branch update as five
   parallel jobs: `ts` (lint → build → typecheck → test for the logger + standards
   packages), `rust` (fmt/clippy → test for the loggers + standards CLI), `python`
-  (ruff → pytest, 90% gate), and `php` (PHPUnit).
+  (ruff → pytest, 90% gate), `go` (gofmt/vet → `go test -race -cover`), and `php`
+  (PHPUnit).
 - **Logger releases** trigger on `v*` tags (`./scripts/release.sh X.Y.Z`): version
-  parity across all six packages (`scripts/check-versions.mjs`), build, smoke-test
-  of the packed TS tarballs, then npm core **before** electron (electron's
-  `workspace:*` dependency resolves to a concrete version). Rust/Python/PHP are
-  intentionally not published to registries — they are consumed from this git
-  repository (see below).
+  parity across all six versioned packages (`scripts/check-versions.mjs`), build,
+  smoke-test of the packed TS tarballs, then npm core **before** electron
+  (electron's `workspace:*` dependency resolves to a concrete version). Rust and
+  Python also publish to the OneDev Cargo/PyPI registries; PHP and Go are consumed
+  from this git repository (see below) — the release additionally tags
+  `logger/golang/vX.Y.Z`, which is how Go resolves the submodule's version.
 - **Standards releases** trigger on `standards-v*` tags (`./scripts/release-standards.sh`):
   versions derive from the `standards/CODING_STANDARDS.md` header, never from a
   command-line argument.
@@ -165,8 +170,8 @@ Agents working in this repo should read [AGENTS.md](AGENTS.md).
 ## Installing the Loggers (Internal)
 
 All packages publish to private registries on the OneDev host; git tags remain as a
-fallback (and as the only route for PHP). Version parity guarantees every release
-carries all six packages at the same version.
+fallback (and as the only route for PHP and Go). Version parity guarantees every
+release carries all seven packages at the same version.
 
 **npm (TypeScript)** — configure the scope once in `~/.npmrc`:
 
@@ -205,6 +210,20 @@ nocturna-logger = { version = "0.1", registry = "nocturna" }
 nocturna-logger-tauri = { version = "0.1", registry = "nocturna" }
 ```
 
+**Go** — the module lives in this repo at `logger/golang/` and the OneDev host
+serves go-import metadata, so plain `go get` works. The repo requires auth for
+reads, so mark the path private and reuse your normal git credentials for
+nocturna.dev (Go shells out to git):
+
+```bash
+go env -w GOPRIVATE=nocturna.dev
+go get nocturna.dev/coding-standards/logger/golang@vX.Y.Z
+```
+
+```go
+import logger "nocturna.dev/coding-standards/logger/golang"
+```
+
 **Composer (PHP)** — no Composer registry exists, so PHP installs from the git repo
 as a VCS package:
 
@@ -221,7 +240,7 @@ as a VCS package:
 
 ### Fallback: git tags
 
-Every release is also a `vX.Y.Z` tag on this repository, which carries all six
+Every release is also a `vX.Y.Z` tag on this repository, which carries all seven
 packages. Pin the tag matching the release you want:
 
 **Rust** — the repo root is a Cargo workspace, so git dependencies can select the crate:

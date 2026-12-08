@@ -1,6 +1,6 @@
 # Coding Standards
 
-> **Version:** 1.12.0
+> **Version:** 1.13.0
 > **Last reviewed:** 2026-12-09
 > **Applies to:** All repositories (Laravel, Astro/Svelte, Rust, Python, Go, Infrastructure)
 > **Enforced by:** CI lint gates and pre-commit hooks. Do not rely on manual review for formatting or style.
@@ -436,12 +436,15 @@ byte-for-byte; parity fixtures are asserted in every language's test suite:
 | `nocturna-logger` (`logger/rust-cli/`) | Rust CLI / server | `create_logger(LoggerOptions)`, `#[track_caller]` locations, panic hook per §14.8; deps: chrono, regex, serde_json |
 | `nocturna-logger-tauri` (`logger/rust-tauri/`) | Rust + Tauri desktop | file sink defaults to `app_data_dir()/logs` (7-day retention), webview→main IPC command `nocturna_log` with per-module logger cache |
 | `nocturna-logger` (`logger/python/`) | Python | `create_logger(module, ...)`, `sys.excepthook` + `threading.excepthook` handlers per §14.8; stdlib only |
+| `nocturna.dev/coding-standards/logger/golang` (`logger/golang/`) | Go | `NewLogger(Options)`, `runtime.Caller` locations, `slog.Handler` adapter (`SlogLevelCritical`), deferred `Recover` panic handler per §14.8; stdlib only |
 | `nocturna/logger` (`logger/php/`) | PHP 8.1+ | `LoggerFactory::create(LoggerOptions)`, `$log(...)` invoke shorthand, exception/error/shutdown handlers per §14.8; ext-json only |
 
-All six packages share one version across releases (enforced by the version-parity check in CI
-and `scripts/check-versions.mjs`). Distribution: the TypeScript, Python, and Rust packages
-publish to private npm, PyPI, and Cargo registries on the OneDev host; the PHP package has no
-Composer registry — **git tags are its distribution**, and remain a fallback for the others
+All seven packages share one version across releases (enforced by the version-parity check in CI
+and `scripts/check-versions.mjs`; the Go module has no manifest — its version is the
+`logger/golang/vX.Y.Z` git tag created by the same release). Distribution: the TypeScript, Python,
+and Rust packages publish to private npm, PyPI, and Cargo registries on the OneDev host; the PHP
+package has no Composer registry and the Go module fetches straight from the git host — for both,
+**git tags are the distribution**, and remain a fallback for the others
 (see README, "Installing the Loggers").
 
 > **Dependency direction is one-way:** the core package must never import Electron. Host-specific
@@ -455,7 +458,8 @@ even in pure-JavaScript Node projects without a build step.
 
 For stacks that are genuinely not JavaScript, use the reference implementation for that stack
 (§14.9): `nocturna-logger` (Rust), `nocturna-logger-tauri` (Tauri), `nocturna-logger` (Python),
-or `nocturna/logger` (PHP). If a project must use the language-idiomatic library instead
+the Go logger (`nocturna.dev/coding-standards/logger/golang`), or `nocturna/logger` (PHP).
+If a project must use the language-idiomatic library instead
 (tracing, structlog, monolog, slog), it must implement §14.3's contract with the same level set,
 the same `ERROR` production floor, and the same no-swallowed-errors rules:
 
@@ -490,6 +494,7 @@ no-swallowed-errors rules.
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.13.0 | 2026-12-09 | §14.9: Go reference implementation added (`nocturna.dev/coding-standards/logger/golang`, `logger/golang/`) — stdlib-only, slog.Handler adapter, deferred Recover panic handler; seven packages now share one version, with the Go module versioned by its `logger/golang/vX.Y.Z` tag. §14.10 points Go projects at the reference implementation. |
 | 1.12.0 | 2026-12-09 | Go added as a first-class stack: new §8.5 (gofmt + golangci-lint floor, `%w` cause preservation, `log/slog` logging), §5 error-check bullet, §14.10 idiomatic-library row, and a `golang` rules slice in all three agent installers. |
 | 1.11.0 | 2026-11-28 | §2 file length is explicitly not a hard limit — split only when a natural conceptual split exists (§8.4 Python ceiling softened to match). New §14.11 log coverage & verbosity: every module logs, level choices per §14.1 are binding, and DEBUG must be verbose enough to trace execution end-to-end. |
 | 1.10.0 | 2026-11-28 | §8.1 style rule changed: no semicolons (`semi: false`) and no trailing commas (`trailingComma: "none"`) replace the es5 comma rule; the shipped Biome fragment now carries matching formatter settings. |

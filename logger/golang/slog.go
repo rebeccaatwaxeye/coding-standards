@@ -1,0 +1,118 @@
+package logger
+
+import (
+	"context"
+	"log/slog"
+	"runtime"
+	"strconv"
+	"strings"
+)
+
+// SlogLevelCritical is the slog level mapped to CRITICAL (§14.1). slog's
+// standard levels top out at Error, so the contract's sixth level lives one
+// step above it.
+const SlogLevelCritical = slog.Level(12)
+
+// SlogHandler returns a slog.Handler that forwards records to this logger,
+// so code written against log/slog lands in the same sinks with the same
+// contract:
+//
+//	log := logger.NewLogger(logger.Options{Module: "api"})
+//	slogger := slog.New(log.SlogHandler())
+//	slogger.Error("payment failed", "order_id", order.ID, "error", err)
+//
+// Level mapping: below Info → DEBUG, Info → INFO, Warn → WARN, Error →
+// ERROR, >= SlogLevelCritical → CRITICAL. Attributes become the entry's
+// data (group paths flattened with "."); the first error-valued attribute
+// keyed "error" or "err" fills the entry's structured error instead. The
+// record's call site becomes the entry location.
+func (l *Logger) SlogHandler() slog.Handler {
+	return &slogBridge{logger: l}
+}
+
+type slogBridge struct {
+	logger *Logger
+	attrs  []slog.Attr
+	groups []string
+}
+
+func (b *slogBridge) Enabled(_ context.Context, level slog.Level) bool {
+	return shouldLog(mapSlogLevel(level), resolveLevel(b.logger.explicit))
+}
+
+func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
+	meta := Meta{}
+	data := map[string]any{}
+	add := func(a slog.Attr) {
+		if a.Equal(slog.Attr{}) {
+			return
+		}
+		a.Value = a.Value.Resolve()
+		key := strings.Join(append(append([]string{}, b.groups...), a.Key), ".")
+		if err, ok := a.Value.Any().(error); ok {
+			if (a.Key == "error" || a.Key == "err") && meta.Err == nil {
+				meta.Err = err
+				return
+			}
+			data[key] = err.Error()
+			return
+		}
+		data[key] = a.Value.Any()
+	}
+	for _, a := range b.attrs {
+		add(a)
+	}
+	record.Attrs(func(a slog.Attr) bool {
+		add(a)
+		return true
+	})
+	if len(data) > 0 {
+		meta.Data = data
+	}
+	b.logger.write(mapSlogLevel(record.Level), record.Message, &meta, recordLocation(record))
+	return nil
+}
+
+func (b *slogBridge) WithAttrs(attrs []slog.Attr) slog.Handler {
+	next := *b
+	next.attrs = append(append([]slog.Attr{}, b.attrs...), attrs...)
+	return &next
+}
+
+func (b *slogBridge) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return b
+	}
+	next := *b
+	next.groups = append(append([]string{}, b.groups...), name)
+	return &next
+}
+
+func mapSlogLevel(level slog.Level) Level {
+	switch {
+	case level >= SlogLevelCritical:
+		return LevelCritical
+	case level >= slog.LevelError:
+		return LevelError
+	case level >= slog.LevelWarn:
+		return LevelWarn
+	case level >= slog.LevelInfo:
+		return LevelInfo
+	default:
+		return LevelDebug
+	}
+}
+
+// recordLocation derives "file:line" from the record's program counter —
+// the slog call site.
+func recordLocation(record slog.Record) string {
+	if record.PC == 0 {
+		return ""
+	}
+	frames := runtime.CallersFrames([]uintptr{record.PC})
+	frame, _ := frames.Next()
+	if frame.File == "" {
+		return ""
+	}
+	return baseName(frame.File) + ":" + strconv.Itoa(frame.Line)
+}

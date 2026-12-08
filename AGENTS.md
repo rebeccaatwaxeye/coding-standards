@@ -17,9 +17,10 @@ This repository is **not a normal application**. It contains two distinct delive
    - `logger/rust-cli/` → `nocturna-logger` (Rust crate) — core; deps: chrono, regex, serde_json
    - `logger/rust-tauri/` → `nocturna-logger-tauri` — app-data sink (7-day retention), webview→main IPC command `nocturna_log`, re-exports the core
    - `logger/python/` → `nocturna-logger` (PyPI-style, stdlib only) — `create_logger`, excepthook handlers
+   - `logger/golang/` → `nocturna.dev/coding-standards/logger/golang` (Go module, stdlib only) — `NewLogger(Options)`, `slog.Handler` adapter, deferred `Recover` panic handler; versioned by its `logger/golang/vX.Y.Z` tag (go.mod carries no version)
    - `logger/php/` → `nocturna/logger` (Composer, ext-json only) — `LoggerFactory::create`, `$log(...)` shorthand
 
-Packages publish to private OneDev registries (`nocturna.dev`): npm for TypeScript, PyPI for Python, Cargo for Rust. PHP has no Composer registry — git tags are its distribution. `README.md` covers the same ground for humans; this file focuses on what agents trip over.
+Packages publish to private OneDev registries (`nocturna.dev`): npm for TypeScript, PyPI for Python, Cargo for Rust. PHP has no Composer registry — git tags are its distribution. Go likewise distributes via git tags: the OneDev host serves go-import metadata, so `go get nocturna.dev/coding-standards/logger/golang` works directly (consumers set `GOPRIVATE=nocturna.dev` and reuse their git credentials). `README.md` covers the same ground for humans; this file focuses on what agents trip over.
 
 ## Critical Gotcha: Two Different AGENTS.md Files
 
@@ -55,12 +56,13 @@ Other languages have no root scripts — run them in their directories:
 (cd standards/cli && cargo test)              # installer CLI; version test pins Cargo.toml to the doc
 (cd logger/python && python -m pytest --cov=nocturna_logger --cov-branch --cov-fail-under=90)
 (cd logger/python && ruff check .)            # §8.4 slice config lives in pyproject.toml
+(cd logger/golang && go vet ./... && go test -race -cover ./...)   # gofmt -l . must be empty
 (cd logger/php && composer install && vendor/bin/phpunit)
 ```
 
-Before finishing any change, run lint, build, typecheck, and test for the packages you touched — that is what CI (`.onedev-buildspec.yml`, OneDev) runs on every branch update as **four parallel jobs**: `ts` (install → lint → build → typecheck → test — build must precede typecheck/test because electron resolves core through `dist/`), `rust` (fmt/clippy → test in one job so the cargo target dir is shared), `python` (ruff → pytest), and `php` (phpunit). A husky pre-commit hook runs `pnpm -r run lint` as a commit-time gate.
+Before finishing any change, run lint, build, typecheck, and test for the packages you touched — that is what CI (`.onedev-buildspec.yml`, OneDev) runs on every branch update as **five parallel jobs**: `ts` (install → lint → build → typecheck → test — build must precede typecheck/test because electron resolves core through `dist/`), `rust` (fmt/clippy → test in one job so the cargo target dir is shared), `python` (ruff → pytest), `go` (gofmt/vet → `go test -race -cover` in `logger/golang`), and `php` (phpunit). A husky pre-commit hook runs `pnpm -r run lint` as a commit-time gate.
 
-Logger releases: `./scripts/release.sh X.Y.Z` bumps **all six** logger manifests (npm ×2, Cargo ×2, pyproject, composer), runs the TS release gate, commits `chore(release): vX.Y.Z`, and creates the tag. `scripts/check-versions.mjs` (run by the Publish job) fails the release if any manifest drifts — it checks both the logger parity group and the standards group against the doc. Pushing a `v*` tag triggers Publish — TypeScript goes to the OneDev npm registry, Python to its PyPI registry, Rust to its Cargo registry; PHP has no registry (OneDev can't host composer) — **git tags are its distribution**, and remain a fallback for the rest, documented in README "Installing the Loggers". The root `Cargo.toml` (virtual workspace) and root `composer.json` exist purely so those git installs can resolve the packages; don't remove them.
+Logger releases: `./scripts/release.sh X.Y.Z` bumps **all six** versioned logger manifests (npm ×2, Cargo ×2, pyproject, composer), runs the TS release gate, commits `chore(release): vX.Y.Z`, and creates the tags `vX.Y.Z` and `logger/golang/vX.Y.Z` (the Go module's version — Go resolves subdirectory modules from prefixed tags). Push both tags; only `v*` triggers Publish. `scripts/check-versions.mjs` (run by the Publish job) fails the release if any manifest drifts — it checks both the logger parity group and the standards group against the doc. Pushing a `v*` tag triggers Publish — TypeScript goes to the OneDev npm registry, Python to its PyPI registry, Rust to its Cargo registry; PHP has no registry (OneDev can't host composer) — **git tags are its distribution**, and remain a fallback for the rest, documented in README "Installing the Loggers". The root `Cargo.toml` (virtual workspace) and root `composer.json` exist purely so those git installs can resolve the packages; don't remove them.
 
 **Rust parity rules:** every language's `format_*`/sink behaviour mirrors `logger/node/src/format.ts` and `logger/node/src/create-logger.ts` — when changing a format, update the parity fixtures in ALL languages' test suites (they assert the same expected strings). SILENT-as-disable-switch, sink-failure disabling, and mandatory redaction are load-bearing invariants, not implementation details.
 

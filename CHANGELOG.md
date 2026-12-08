@@ -2,6 +2,28 @@
 
 Notable changes to the `@nocturna/logger` packages and their release pipeline.
 
+## 0.2.0
+
+### New reference implementation (§14.9)
+
+- `logger/golang` — Go module `nocturna.dev/coding-standards/logger/golang`,
+  stdlib-only: six-level contract with the SILENT disable switch, mandatory
+  redaction, console/file/JSON sinks producing byte-identical output (parity
+  fixtures in `format_test.go`), `runtime.Caller` caller locations, a
+  `slog.Handler` adapter (`SlogLevelCritical` for the sixth level), and a
+  deferred `Recover` panic handler per §14.8.
+
+### Release pipeline
+
+- `scripts/release.sh` now also creates the `logger/golang/vX.Y.Z` tag — Go
+  resolves a subdirectory module's version from its prefixed tag (go.mod
+  carries no version, so there is no seventh manifest to bump).
+- CI gained a fifth parallel job, `go` (gofmt + `go vet` → `go test -race
+  -cover` in `logger/golang`).
+- The Go module distributes via git tags from the OneDev host, which serves
+  go-import metadata; consumers set `GOPRIVATE=nocturna.dev` and reuse their
+  git credentials. Documented in README "Installing the Loggers".
+
 ## 0.1.9
 
 ### Packages

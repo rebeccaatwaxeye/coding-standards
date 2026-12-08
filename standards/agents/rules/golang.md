@@ -56,21 +56,23 @@ if err := chargeCard(ctx, order); err != nil {
 
 ## Logging
 
-Use `log/slog` (stdlib). **Never `fmt.Print*` or the `log` package for diagnostics.**
+Use the reference implementation — module `nocturna.dev/coding-standards/logger/golang` (stdlib only, §14.9). **Never `fmt.Print*` or the `log` package for diagnostics.**
 
 ```go
-log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+import logger "nocturna.dev/coding-standards/logger/golang"
 
-log.Error("payment failed", slog.Int("order_id", order.ID), slog.Any("error", err))
-log.Info("server listening", slog.Int("port", 8000))
+log := logger.NewLogger(logger.Options{Module: "api"})
+
+log.InfoWith("order placed", logger.Meta{Data: map[string]any{"order_id": order.ID}})
+log.ErrorWith("payment failed", logger.Meta{Err: err})
 ```
 
-- Structured attributes, not format strings: `log.Info(fmt.Sprintf("order %d", id))` is wrong.
-- `slog.Any("error", err)` to attach the error — never `err.Error()` into the message.
-- Six-level contract (§9.1): DEBUG/INFO/WARN/ERROR map to `slog.LevelDebug`/`Info`/`Warn`/`Error`; define `LevelCritical = slog.Level(12)` for CRITICAL, followed by exit per §9.6.
-- Production handler: `slog.NewJSONHandler` with the floor from `LOG_LEVEL` (§9.2); development: `slog.NewTextHandler` at `LevelDebug`.
-- `slog` ships no redactor: wrap the `slog.Handler` to replace secret keys with `[REDACTED]` before delegating — mandatory per §9.5, not opt-in.
-- Pass `context.Context` through and use the `*Context` variants (`log.ErrorContext`) so `traceId` correlates (§9.3).
+- Structured data, not format strings: `log.Info(fmt.Sprintf("order %d", id))` is wrong.
+- Errors go in `Meta.Err` — never `err.Error()` into the message; the stack is preserved.
+- `defer log.Recover()` at the top of `main` and every long-lived goroutine — the §9.6 fail-loud handler.
+- Existing `log/slog` code: `slog.New(log.SlogHandler())` forwards records into the same sinks; CRITICAL is `logger.SlogLevelCritical`.
+- Redaction, the `ERROR` production floor, and `LOG_LEVEL` (§9.2, §9.5) are enforced by the logger — do not bypass it with hand-rolled handlers.
+- Pass `context.Context` through call stacks so trace IDs can flow into `Meta.TraceID` (§9.3).
 - See core `AGENTS.md` §9 for level semantics and the swallowed-error table.
 
 ## Dependencies
