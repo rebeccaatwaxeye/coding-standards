@@ -2,9 +2,9 @@
 
 > **Load the language slice matching the file you are editing.** This file holds universal rules only; language rules are not repeated here.
 >
-> · `rules/typescript.md` · `rules/php.md` · `rules/rust.md` · `rules/python.md` ·
+> · `rules/typescript.md` · `rules/php.md` · `rules/rust.md` · `rules/python.md` · `rules/golang.md` ·
 >
-> Version 1.9.0 · Canonical human-readable source: `~/Code/coding-standards/standards/CODING_STANDARDS.md`
+> Version 1.12.0 · Canonical human-readable source: `~/Code/coding-standards/standards/CODING_STANDARDS.md`
 
 ---
 
@@ -140,7 +140,7 @@ Validate at every boundary where data enters: HTTP handlers, queue consumers, CL
 | Default-after-log | Logs then proceeds as if nothing happened | Fail or degrade explicitly and return that state |
 | `.catch(() => {})` | Silently discards async rejection | `.catch((e) => log.error('...', { error: e }))` |
 
-When catching to add context, **preserve the cause** (JS `cause`, Python `raise ... from e`, Rust `source`).
+When catching to add context, **preserve the cause** (JS `cause`, Python `raise ... from e`, Rust `source`, Go `%w`).
 
 ### 9.5 Redaction (Mandatory)
 

@@ -30,7 +30,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ALL_LANGS=(typescript php rust python)
+ALL_LANGS=(typescript php rust python golang)
 DOC_SRC="$SCRIPT_DIR/../CODING_STANDARDS.md"
 VERSION="$(sed -n 's/^> \*\*Version:\*\* \([0-9][0-9A-Za-z.-]*\).*/\1/p' "$DOC_SRC" | head -n 1)"
 if [[ -z "$VERSION" ]]; then

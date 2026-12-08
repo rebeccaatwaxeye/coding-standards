@@ -14,15 +14,16 @@ use std::path::Path;
 const AGENTS_MD: &str = include_str!("../assets/AGENTS.md");
 const STANDARDS_DOC: &str = include_str!("../assets/CODING_STANDARDS.md");
 
-const RULES: [(&str, &str); 4] = [
+const RULES: [(&str, &str); 5] = [
     ("typescript", include_str!("../assets/rules/typescript.md")),
     ("php", include_str!("../assets/rules/php.md")),
     ("rust", include_str!("../assets/rules/rust.md")),
     ("python", include_str!("../assets/rules/python.md")),
+    ("golang", include_str!("../assets/rules/golang.md")),
 ];
 
 /// Languages with an installable rules slice.
-pub const ALL_LANGS: [&str; 4] = ["typescript", "php", "rust", "python"];
+pub const ALL_LANGS: [&str; 5] = ["typescript", "php", "rust", "python", "golang"];
 
 /// The standards version, parsed from the canonical document header — the
 /// single source of truth for the standards version.
@@ -338,13 +339,14 @@ mod tests {
         // doc, refreshed by sync-assets.sh. Sources only exist in the repo, so
         // pairs are skipped when absent (e.g. tests run from a packaged crate).
         let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let pairs: [(&str, &str); 6] = [
+        let pairs: [(&str, &str); 7] = [
             ("../agents/AGENTS.md", AGENTS_MD),
             ("../CODING_STANDARDS.md", STANDARDS_DOC),
             ("../agents/rules/typescript.md", RULES[0].1),
             ("../agents/rules/php.md", RULES[1].1),
             ("../agents/rules/rust.md", RULES[2].1),
             ("../agents/rules/python.md", RULES[3].1),
+            ("../agents/rules/golang.md", RULES[4].1),
         ];
         for (rel, embedded) in pairs {
             let path = manifest.join(rel);

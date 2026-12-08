@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const LANGS = ['typescript', 'php', 'rust', 'python']
+export const LANGS = ['typescript', 'php', 'rust', 'python', 'golang']
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex')
 

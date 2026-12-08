@@ -6,7 +6,7 @@ This repository is **not a normal application**. It contains two distinct delive
 
 1. **`standards/` — the Coding Standards** (the primary product):
    - `standards/CODING_STANDARDS.md` — the canonical, human-written standards document (~470 lines, §-numbered sections). **This is the source of truth**, and its `**Version:**` header is the single source of truth for the standards version.
-   - `standards/agents/` — an agent-optimised rewrite of the same standards: `AGENTS.md` (core rules), `rules/{typescript,php,rust,python}.md` (lazy-loaded language slices), `install.sh` (bash installer), `bootstrap.sh` (self-fetching curl installer).
+   - `standards/agents/` — an agent-optimised rewrite of the same standards: `AGENTS.md` (core rules), `rules/{typescript,php,rust,python,golang}.md` (lazy-loaded language slices), `install.sh` (bash installer), `bootstrap.sh` (self-fetching curl installer).
    - `standards/npm/` — `@nocturna/standards` npm package: a zero-dep Node CLI (`nocturna-standards install|status`) that installs the same files.
    - `standards/cli/` — `nocturna-standards` cargo CLI (same commands, content embedded via `include_str!` from committed `assets/` copies — `sync-assets.sh` refreshes them and a drift test fails CI if they go stale), installed with `cargo install nocturna-standards --registry nocturna` (`--git` fallback).
 

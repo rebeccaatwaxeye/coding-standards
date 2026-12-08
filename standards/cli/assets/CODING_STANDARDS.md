@@ -1,8 +1,8 @@
 # Coding Standards
 
-> **Version:** 1.11.0
-> **Last reviewed:** 2026-11-27
-> **Applies to:** All repositories (Laravel, Astro/Svelte, Rust, Python, Infrastructure)
+> **Version:** 1.12.0
+> **Last reviewed:** 2026-12-09
+> **Applies to:** All repositories (Laravel, Astro/Svelte, Rust, Python, Go, Infrastructure)
 > **Enforced by:** CI lint gates and pre-commit hooks. Do not rely on manual review for formatting or style.
 > **Distribution:** Installed into repositories as a stamped, read-only snapshot — via the
 > `@nocturna/standards` npm package, the `nocturna-standards` cargo CLI, or
@@ -74,6 +74,7 @@ Validate at every entry point. Never trust external data, even from internal ser
   - TypeScript: never pass `null` "just in case"; use `undefined` for missing values explicitly.
   - Rust: prefer `Option<T>` and `Result<T, E>` over `unwrap()` in library/production code.
   - Python: avoid `None` as a sentinel; use `Optional[T]` explicitly and guard at call sites.
+  - Go: handle every returned `error` at the call site — `errcheck` makes an ignored one a build failure (§8.5).
 - **Error handling:** Return errors, don't swallow them. Log with `trace_id` at the boundary, then propagate or map to user-friendly messages.
 
 ---
@@ -158,6 +159,17 @@ Document **intent**, not mechanics. Mechanics are visible in the code; intent is
 - **Structure:** One class per file where possible. File length follows §2 with a 400-line comfort ceiling — split when a module grows a second concept, not to hit the number. Group related modules in packages with explicit `__init__.py` exports.
 - **Lint enforcement:** select ruff groups `E, F, I, UP, B, SIM, TRY, T20, PTH` — `T20` bans `print`, `PTH` enforces `pathlib`, `B904` enforces `raise ... from`. Run `mypy` in strict mode in CI.
 - **Coverage:** gate CI on `pytest --cov --cov-branch --cov-fail-under=90`.
+
+### 8.5 Go
+
+- **Formatter:** `gofmt` (via `goimports` for import grouping). **Linter:** `golangci-lint` with a committed `.golangci.yml` — the floor is config-enforced, not convention.
+- **Lint enforcement:** enable `errcheck` (with `check-blank`), `govet`, `staticcheck`, `unused`, `gofmt`, `goimports`, and `forbidigo` banning `fmt.Print*` and the builtin `print`/`println`. `errcheck` is the no-swallowed-errors rule (§14.4) made compile-time.
+- **Error handling:** return `error` as the last return value and check it at every call site. Wrap with `fmt.Errorf("...: %w", err)` to preserve the cause chain; test with `errors.Is`/`errors.As`, never string matching. No `panic` for expected failures — panic is for programmer bugs, recovered once at the process edge (§14.8).
+- **Structure:** one concept per package; package names short, lowercase, singular. No `util`/`common` grab-bag packages. Interfaces are defined by the consumer and kept to 1–3 methods. `main` stays thin — parse, wire, run.
+- **Context:** pass `context.Context` as the first parameter of any function doing I/O; never store it in a struct.
+- **Dependencies:** prefer the standard library. Commit `go.mod` and `go.sum`, run `go mod tidy` before committing, and audit with `govulncheck` in CI.
+- **Logging:** `log/slog` per §14 — see §14.10.
+- **Testing:** stdlib `testing` with table-driven tests and `t.Run` subtests; golden files in `testdata/` for format-sensitive output; `t.TempDir()` for filesystem state; fake third-party HTTP with `httptest.Server`.
 
 ---
 
@@ -444,7 +456,7 @@ even in pure-JavaScript Node projects without a build step.
 For stacks that are genuinely not JavaScript, use the reference implementation for that stack
 (§14.9): `nocturna-logger` (Rust), `nocturna-logger-tauri` (Tauri), `nocturna-logger` (Python),
 or `nocturna/logger` (PHP). If a project must use the language-idiomatic library instead
-(tracing, structlog, monolog), it must implement §14.3's contract with the same level set,
+(tracing, structlog, monolog, slog), it must implement §14.3's contract with the same level set,
 the same `ERROR` production floor, and the same no-swallowed-errors rules:
 
 | Stack | Library | Notes |
@@ -452,6 +464,7 @@ the same `ERROR` production floor, and the same no-swallowed-errors rules:
 | PHP | `monolog` | JSON formatter; custom processor for redaction |
 | Rust | `tracing` + `tracing-subscriber` | `tracing-appender` for daily rotation |
 | Python | `structlog` | `structlog.configure()` with a redaction processor |
+| Go | `log/slog` (stdlib) | JSON handler in production; redaction via a wrapping `slog.Handler` |
 
 All must honour the same level set, the same `ERROR` production floor, and the same
 no-swallowed-errors rules.
@@ -477,6 +490,7 @@ no-swallowed-errors rules.
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.12.0 | 2026-12-09 | Go added as a first-class stack: new §8.5 (gofmt + golangci-lint floor, `%w` cause preservation, `log/slog` logging), §5 error-check bullet, §14.10 idiomatic-library row, and a `golang` rules slice in all three agent installers. |
 | 1.11.0 | 2026-11-28 | §2 file length is explicitly not a hard limit — split only when a natural conceptual split exists (§8.4 Python ceiling softened to match). New §14.11 log coverage & verbosity: every module logs, level choices per §14.1 are binding, and DEBUG must be verbose enough to trace execution end-to-end. |
 | 1.10.0 | 2026-11-28 | §8.1 style rule changed: no semicolons (`semi: false`) and no trailing commas (`trailingComma: "none"`) replace the es5 comma rule; the shipped Biome fragment now carries matching formatter settings. |
 | 1.9.1 | 2026-11-28 | §14.9 distribution note corrected: the OneDev host does run PyPI and Cargo registries — Python and Rust packages publish there (git tags remain the distribution for PHP and a fallback for the rest). No rule changes. |
