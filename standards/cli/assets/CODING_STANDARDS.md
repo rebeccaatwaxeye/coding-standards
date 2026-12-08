@@ -1,6 +1,6 @@
 # Coding Standards
 
-> **Version:** 1.13.0
+> **Version:** 1.13.1
 > **Last reviewed:** 2026-12-09
 > **Applies to:** All repositories (Laravel, Astro/Svelte, Rust, Python, Go, Infrastructure)
 > **Enforced by:** CI lint gates and pre-commit hooks. Do not rely on manual review for formatting or style.
@@ -390,6 +390,9 @@ Redaction runs **before every sink, always on** — it is not opt-in.
 - **Prune** files older than the retention window: **14 days** for server-side, **7 days** for
   desktop installs.
 - **Cap total size** (default 100 MB per log directory). When exceeded, prune oldest first.
+- **Disabling:** a retention or size limit of `0` disables that pruning dimension (both `0`
+  disables pruning entirely; the option docs carry the same contract). In Go — where the zero
+  value means "use the default" — a negative value disables instead.
 - **Log directory** is provided by the host, never hard-coded:
   - Servers: `LOG_DIR` env var, default `./logs`
   - Electron: `app.getPath('userData')/logs`
@@ -494,6 +497,7 @@ no-swallowed-errors rules.
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.13.1 | 2026-12-09 | §14.7: pruning-disable semantics specified (`0` disables a dimension; negative in Go, where zero means "default") — fixes the documented-but-broken `retainDays: 0` across the TS/Rust/Python/PHP file sinks. Installer contract: the embedded version line in installed AGENTS.md is now rewritten from the doc version, so it can never drift. No rule changes. |
 | 1.13.0 | 2026-12-09 | §14.9: Go reference implementation added (`nocturna.dev/coding-standards/logger/golang`, `logger/golang/`) — stdlib-only, slog.Handler adapter, deferred Recover panic handler; seven packages now share one version, with the Go module versioned by its `logger/golang/vX.Y.Z` tag. §14.10 points Go projects at the reference implementation. |
 | 1.12.0 | 2026-12-09 | Go added as a first-class stack: new §8.5 (gofmt + golangci-lint floor, `%w` cause preservation, `log/slog` logging), §5 error-check bullet, §14.10 idiomatic-library row, and a `golang` rules slice in all three agent installers. |
 | 1.11.0 | 2026-11-28 | §2 file length is explicitly not a hard limit — split only when a natural conceptual split exists (§8.4 Python ceiling softened to match). New §14.11 log coverage & verbosity: every module logs, level choices per §14.1 are binding, and DEBUG must be verbose enough to trace execution end-to-end. |

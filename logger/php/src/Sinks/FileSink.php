@@ -94,7 +94,7 @@ final class FileSink implements Sink
             }
             $totalSize += $stat['size'];
             $ageMs = $nowMs - $stat['mtime'] * 1000.0;
-            if ($ageMs > $retainMs) {
+            if ($retainDays > 0 && $ageMs > $retainMs) {
                 if (@unlink($path)) {
                     $totalSize -= $stat['size'];
                 }
@@ -102,7 +102,7 @@ final class FileSink implements Sink
         }
 
         // If over total size cap, prune oldest first
-        if ($totalSize > $maxBytes) {
+        if ($maxTotalSizeMb > 0.0 && $totalSize > $maxBytes) {
             foreach ($files as $file) {
                 if ($totalSize <= $maxBytes) {
                     break;

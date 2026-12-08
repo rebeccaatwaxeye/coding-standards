@@ -1,66 +1,86 @@
-"""Format parity tests — expected strings mirror node/src/format.test.ts."""
+"""Format parity tests — ../../parity-fixtures.json is the canonical source,
+shared by every language's format suite (§14.9). Assertions against it are
+byte-for-byte; language-specific extras live at the bottom.
+"""
 
 import json
+from pathlib import Path
 
 from nocturna_logger.format import format_ansi, format_json, format_plain_text
 from nocturna_logger.types import make_entry as _make_entry
 
+FIXTURES = json.loads(
+    (Path(__file__).resolve().parents[2] / "parity-fixtures.json").read_text(
+        encoding="utf-8"
+    )
+)
 
-def make_entry(level="INFO", **overrides):
+
+def fixture_entry(case):
     entry = _make_entry(
-        timestamp="01-02-2026 14:05:32",
+        timestamp=FIXTURES["base"]["timestamp"],
+        level=case["level"],
+        module=FIXTURES["base"]["module"],
+        message=FIXTURES["base"]["message"],
+    )
+    for key in ("location", "traceId", "operation", "data", "error"):
+        if key in case:
+            entry[key] = case[key]
+    return entry
+
+
+def base_entry(level="INFO", **overrides):
+    entry = _make_entry(
+        timestamp=FIXTURES["base"]["timestamp"],
         level=level,
-        module="api",
-        message="server listening",
+        module=FIXTURES["base"]["module"],
+        message=FIXTURES["base"]["message"],
     )
     entry.update(overrides)
     return entry
 
 
-# ---- plain text ----
-
-def test_plain_text_formats_timestamp_padded_level_tag_message():
-    entry = make_entry(location="server.py:42")
-    assert format_plain_text(entry) == (
-        "[01-02-2026 14:05:32] [INFO    ] [api/server.py:42] server listening\n"
-    )
+# ---- plain text — parity fixtures ----
 
 
-def test_plain_text_pads_critical_to_eight_chars():
-    assert "[CRITICAL]" in format_plain_text(make_entry("CRITICAL"))
+def test_plain_text_parity_fixtures():
+    for case in FIXTURES["plain_text"]:
+        assert format_plain_text(fixture_entry(case)) == case["expected"], case["name"]
 
 
-def test_plain_text_omits_location_when_absent():
-    assert format_plain_text(make_entry()) == (
-        "[01-02-2026 14:05:32] [INFO    ] [api] server listening\n"
-    )
+# ---- json — parity fixtures ----
 
 
-def test_plain_text_appends_meta_suffix():
-    entry = make_entry(
-        traceId="abc",
-        operation="boot",
-        error={"name": "Error", "message": "boom"},
-    )
-    line = format_plain_text(entry)
-    assert line.rstrip("\n").endswith("{traceId=abc, op=boot, error=boom}")
+def test_json_parity_fixtures():
+    for case in FIXTURES["json"]:
+        assert format_json(fixture_entry(case)) == case["expected"], case["name"]
 
 
-# ---- json ----
+# ---- ansi — parity fixtures ----
 
-def test_json_emits_core_fields_in_fixed_order():
-    line = format_json(make_entry())
-    assert line.endswith("\n")
-    value = json.loads(line)
-    assert value["ts"] == "01-02-2026 14:05:32"
-    assert value["level"] == "INFO"
-    assert value["module"] == "api"
-    assert value["msg"] == "server listening"
-    assert list(value.keys()) == ["ts", "level", "module", "msg"]
+
+def test_ansi_wraps_timestamp_in_dim_codes():
+    assert FIXTURES["ansi"]["dim_timestamp"] in format_ansi(base_entry())
+
+
+def test_ansi_maps_each_level_to_colour_and_icon():
+    for case in FIXTURES["ansi"]["levels"]:
+        line = format_ansi(base_entry(case["level"]))
+        assert case["ansi"] in line, f"missing colour for {case['level']}"
+        assert case["icon"] in line, f"missing icon for {case['level']}"
+
+
+def test_ansi_bolds_the_module_tag():
+    bold = FIXTURES["ansi"]["bold_module_with_location"]
+    line = format_ansi(base_entry(location=bold["location"]))
+    assert bold["expected"] in line
+
+
+# ---- language-specific extras (not part of the shared fixtures) ----
 
 
 def test_json_omits_optional_fields_when_absent():
-    value = json.loads(format_json(make_entry()))
+    value = json.loads(format_json(base_entry()))
     assert "loc" not in value
     assert "traceId" not in value
     assert "op" not in value
@@ -68,50 +88,8 @@ def test_json_omits_optional_fields_when_absent():
     assert "error" not in value
 
 
-def test_json_includes_optional_fields_when_present():
-    entry = make_entry(
-        location="a.py:1",
-        traceId="t1",
-        operation="op1",
-        data={"x": 1},
-        error={"name": "Error", "message": "boom"},
-    )
-    value = json.loads(format_json(entry))
-    assert value["loc"] == "a.py:1"
-    assert value["traceId"] == "t1"
-    assert value["op"] == "op1"
-    assert value["data"] == {"x": 1}
-    assert value["error"] == {"name": "Error", "message": "boom"}
-
-
-# ---- ansi ----
-
-def test_ansi_wraps_timestamp_in_dim_codes():
-    line = format_ansi(make_entry())
-    assert "\x1b[2m[01-02-2026 14:05:32]\x1b[0m" in line
-
-
-def test_ansi_maps_each_level_to_colour_and_icon():
-    cases = [
-        ("DEBUG", "\x1b[36m", "\U0001F41B"),
-        ("INFO", "\x1b[32m", "\u2139\uFE0F"),
-        ("WARN", "\x1b[33m", "\u26A0\uFE0F"),
-        ("ERROR", "\x1b[31m", "\u274C"),
-        ("CRITICAL", "\x1b[35m", "\U0001F525"),
-    ]
-    for level, ansi, icon in cases:
-        line = format_ansi(make_entry(level))
-        assert ansi in line, f"missing {ansi} for {level}"
-        assert icon in line, f"missing {icon} for {level}"
-
-
-def test_ansi_bolds_the_module_tag():
-    line = format_ansi(make_entry(location="a.py:9"))
-    assert "\x1b[1mapi/a.py:9\x1b[0m" in line
-
-
 def test_ansi_meta_suffix_matches_plain_text():
-    entry = make_entry(traceId="t", error={"message": "m"})
+    entry = base_entry(traceId="t", error={"message": "m"})
     ansi_line = format_ansi(entry)
     plain_line = format_plain_text(entry)
     assert "{traceId=t, error=m}" in ansi_line
@@ -121,7 +99,7 @@ def test_ansi_meta_suffix_matches_plain_text():
 def test_browser_args_badge_style_and_colour():
     from nocturna_logger.format import format_browser_args
 
-    args = format_browser_args(make_entry(location="ui.py:3"))
+    args = format_browser_args(base_entry(location="ui.py:3"))
     badge, badge_style, reset_style = args[0], args[1], args[2]
     assert badge.startswith("%c api/ui.py:3 %c")
     assert "INFO" in badge
@@ -132,9 +110,9 @@ def test_browser_args_badge_style_and_colour():
 def test_browser_args_colour_is_deterministic_per_module():
     from nocturna_logger.format import format_browser_args
 
-    a = format_browser_args(make_entry(module="api"))[0]
-    b = format_browser_args(make_entry(module="api"))[0]
-    c = format_browser_args(make_entry(module="worker"))[0]
+    a = format_browser_args(base_entry(module="api"))[0]
+    b = format_browser_args(base_entry(module="api"))[0]
+    c = format_browser_args(base_entry(module="worker"))[0]
     assert a == b and a != c
 
 
@@ -142,5 +120,5 @@ def test_browser_args_appends_error():
     from nocturna_logger.format import format_browser_args
 
     error = {"name": "TypeError", "message": "x"}
-    args = format_browser_args(make_entry(error=error))
+    args = format_browser_args(base_entry(error=error))
     assert args[-1] == error

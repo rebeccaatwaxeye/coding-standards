@@ -57,10 +57,14 @@ hash_string() {
   rm -f "$tmp"
 }
 
-# Core AGENTS.md as it should exist in the target: version stamp + rewritten paths.
+# Core AGENTS.md as it should exist in the target: version stamp, rewritten
+# paths, and the embedded version line synced to the canonical doc version.
 expected_core() {
   echo "<!-- nocturna-standards v$VERSION -->"
-  sed -E 's#`rules/([a-z]+)\.md`#`agents/rules/\1.md`#g' "$SCRIPT_DIR/AGENTS.md"
+  sed -E \
+    -e 's#`rules/([a-z]+)\.md`#`agents/rules/\1.md`#g' \
+    -e "s#^> Version [0-9][0-9A-Za-z.-]* ·#> Version $VERSION ·#" \
+    "$SCRIPT_DIR/AGENTS.md"
 }
 
 # CODING_STANDARDS.md as it should exist in the target: version stamp + canonical content.

@@ -72,6 +72,37 @@ func TestSlogNonErrorKeyErrorValuesBecomeStrings(t *testing.T) {
 	}
 }
 
+func TestSlogPromotesWellKnownKeys(t *testing.T) {
+	slogger, capture := newSlogCapture(LevelDebug)
+	slogger.Info("x", "trace_id", "t-9", "op", "checkout", "k", "v")
+
+	entry := capture.all()[0]
+	if entry.TraceID != "t-9" || entry.Operation != "checkout" {
+		t.Errorf("traceId=%q op=%q", entry.TraceID, entry.Operation)
+	}
+	data := entry.Data.(map[string]any)
+	if _, ok := data["trace_id"]; ok {
+		t.Error("promoted keys must not duplicate into data")
+	}
+	if data["k"] != "v" {
+		t.Errorf("data = %v", data)
+	}
+}
+
+func TestSlogGroupedWellKnownKeysStayInData(t *testing.T) {
+	slogger, capture := newSlogCapture(LevelDebug)
+	slogger.Info("x", slog.Group("req", slog.String("trace_id", "inner")))
+
+	entry := capture.all()[0]
+	if entry.TraceID != "" {
+		t.Errorf("grouped keys must not promote, traceId=%q", entry.TraceID)
+	}
+	data := entry.Data.(map[string]any)
+	if data["req.trace_id"] != "inner" {
+		t.Errorf("data = %v", data)
+	}
+}
+
 func TestSlogGroupsFlattenWithDots(t *testing.T) {
 	slogger, capture := newSlogCapture(LevelDebug)
 	slogger.WithGroup("req").Info("x", "id", 7)

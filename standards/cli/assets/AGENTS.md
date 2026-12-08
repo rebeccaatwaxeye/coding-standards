@@ -4,7 +4,7 @@
 >
 > · `rules/typescript.md` · `rules/php.md` · `rules/rust.md` · `rules/python.md` · `rules/golang.md` ·
 >
-> Version 1.13.0 · Canonical human-readable source: `~/Code/coding-standards/standards/CODING_STANDARDS.md`
+> Version 1.13.1 · Canonical human-readable source: `~/Code/coding-standards/standards/CODING_STANDARDS.md`
 
 ---
 

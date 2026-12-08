@@ -68,5 +68,6 @@ git tag -a "$TAG" -m "Standards release v$VERSION"
 echo
 echo "Released $TAG. Publish it with:"
 echo "  git push origin main $TAG"
+echo "  git push github main $TAG   # keep the mirror fresh — bootstrap.sh installs from it"
 echo "  pnpm --filter @nocturna/standards publish --no-git-checks"
 echo "  (cd standards/cli && cargo publish --registry nocturna)"

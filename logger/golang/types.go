@@ -100,7 +100,10 @@ type Error struct {
 type Meta struct {
 	TraceID   string
 	Operation string
-	Data      any
+	// Data is the structured payload. It is JSON-normalised at entry build
+	// time (structs become maps, []byte encodes as base64 per encoding/json)
+	// and redacted before it reaches a sink.
+	Data any
 	// Err is normalised into Entry.Error: name from the concrete type,
 	// message from Error(), stack captured at the call site. An error whose
 	// chain implements interface{ ErrorCode() string } also fills Code.

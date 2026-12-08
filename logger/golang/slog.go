@@ -24,8 +24,10 @@ const SlogLevelCritical = slog.Level(12)
 // Level mapping: below Info → DEBUG, Info → INFO, Warn → WARN, Error →
 // ERROR, >= SlogLevelCritical → CRITICAL. Attributes become the entry's
 // data (group paths flattened with "."); the first error-valued attribute
-// keyed "error" or "err" fills the entry's structured error instead. The
-// record's call site becomes the entry location.
+// keyed "error" or "err" fills the entry's structured error, and top-level
+// string attributes keyed "traceId"/"trace_id" or "operation"/"op" are
+// promoted to the entry's trace and operation fields. The record's call
+// site becomes the entry location.
 func (l *Logger) SlogHandler() slog.Handler {
 	return &slogBridge{logger: l}
 }
@@ -58,6 +60,21 @@ func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
 				add(groups, sub)
 			}
 			return
+		}
+		if len(groups) == 0 && a.Value.Kind() == slog.KindString {
+			// Well-known top-level keys promote to the entry's contract fields.
+			switch a.Key {
+			case "traceId", "trace_id":
+				if meta.TraceID == "" {
+					meta.TraceID = a.Value.String()
+					return
+				}
+			case "operation", "op":
+				if meta.Operation == "" {
+					meta.Operation = a.Value.String()
+					return
+				}
+			}
 		}
 		key := strings.Join(append(append([]string{}, groups...), a.Key), ".")
 		if err, ok := a.Value.Any().(error); ok {

@@ -49,11 +49,12 @@ class FileSinkOptions:
 
     retain_days: int = 14
     """How many days of log files to retain. Default: 14. Set to 0 to disable
-    pruning (not recommended)."""
+    age pruning (not recommended) — the size cap still applies unless
+    ``max_total_size_mb`` is also 0."""
 
     max_total_size_mb: float = 100.0
     """Max total size of the log directory in MB. Default: 100. Oldest files
-    are pruned first when exceeded."""
+    are pruned first when exceeded. Set to 0 to disable."""
 
 
 class FileSink(Sink):
@@ -122,7 +123,7 @@ class FileSink(Sink):
             total_size += stat_result.st_size
 
             age_ms = now_ms - stat_result.st_mtime * 1000.0
-            if age_ms > retain_ms:
+            if retain_days > 0 and age_ms > retain_ms:
                 try:
                     path.unlink()
                     total_size -= stat_result.st_size
@@ -130,7 +131,7 @@ class FileSink(Sink):
                     pass
 
         # If over total size cap, prune oldest first
-        if total_size > max_bytes:
+        if max_total_size_mb > 0 and total_size > max_bytes:
             for name in files:
                 if total_size <= max_bytes:
                     break

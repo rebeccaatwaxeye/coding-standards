@@ -14,12 +14,13 @@ export interface FileSinkOptions {
 	dir?: string
 	/**
 	 * How many days of log files to retain. Default: 14.
-	 * Set to 0 to disable pruning (not recommended).
+	 * Set to 0 to disable age pruning (not recommended) — the size cap
+	 * still applies unless `maxTotalSizeMB` is also 0.
 	 */
 	retainDays?: number
 	/**
 	 * Max total size of the log directory in MB. Default: 100.
-	 * Oldest files are pruned first when exceeded.
+	 * Oldest files are pruned first when exceeded. Set to 0 to disable.
 	 */
 	maxTotalSizeMB?: number
 }
@@ -127,7 +128,7 @@ function pruneOldFiles(dir: string, retainDays: number, maxTotalSizeMB: number):
 			totalSize += stat.size
 
 			const ageMs = now - stat.mtimeMs
-			if (ageMs > retainMs) {
+			if (retainDays > 0 && ageMs > retainMs) {
 				unlinkSync(filePath)
 				totalSize -= stat.size
 			}
@@ -137,7 +138,7 @@ function pruneOldFiles(dir: string, retainDays: number, maxTotalSizeMB: number):
 	}
 
 	// If over total size cap, prune oldest first
-	if (totalSize > maxBytes) {
+	if (maxTotalSizeMB > 0 && totalSize > maxBytes) {
 		for (const file of files) {
 			if (totalSize <= maxBytes) break
 			const filePath = join(dir, file)

@@ -1,0 +1,65 @@
+{
+  "comment": "Canonical format parity fixtures (standards §14.9). Every language's format test suite loads this file at test time and asserts its formatters produce these exact strings — byte-for-byte, not parsed. Location filenames are language-neutral data. Change a string here and every suite must still pass; that is the parity contract.",
+  "base": {
+    "timestamp": "01-02-2026 14:05:32",
+    "module": "api",
+    "message": "server listening"
+  },
+  "plain_text": [
+    {
+      "name": "info_with_location",
+      "level": "INFO",
+      "location": "server.go:42",
+      "expected": "[01-02-2026 14:05:32] [INFO    ] [api/server.go:42] server listening\n"
+    },
+    {
+      "name": "critical_is_padded_to_eight_chars",
+      "level": "CRITICAL",
+      "expected": "[01-02-2026 14:05:32] [CRITICAL] [api] server listening\n"
+    },
+    {
+      "name": "no_location",
+      "level": "INFO",
+      "expected": "[01-02-2026 14:05:32] [INFO    ] [api] server listening\n"
+    },
+    {
+      "name": "meta_suffix_order",
+      "level": "INFO",
+      "traceId": "abc",
+      "operation": "boot",
+      "error": { "name": "Error", "message": "boom" },
+      "expected": "[01-02-2026 14:05:32] [INFO    ] [api] server listening {traceId=abc, op=boot, error=boom}\n"
+    }
+  ],
+  "json": [
+    {
+      "name": "core_fields_in_fixed_order",
+      "level": "INFO",
+      "expected": "{\"ts\":\"01-02-2026 14:05:32\",\"level\":\"INFO\",\"module\":\"api\",\"msg\":\"server listening\"}\n"
+    },
+    {
+      "name": "all_fields_in_fixed_order",
+      "level": "ERROR",
+      "location": "a.go:1",
+      "traceId": "t1",
+      "operation": "op1",
+      "data": { "x": 1 },
+      "error": { "name": "Error", "message": "boom" },
+      "expected": "{\"ts\":\"01-02-2026 14:05:32\",\"level\":\"ERROR\",\"module\":\"api\",\"msg\":\"server listening\",\"loc\":\"a.go:1\",\"traceId\":\"t1\",\"op\":\"op1\",\"data\":{\"x\":1},\"error\":{\"name\":\"Error\",\"message\":\"boom\"}}\n"
+    }
+  ],
+  "ansi": {
+    "dim_timestamp": "\u001b[2m[01-02-2026 14:05:32]\u001b[0m",
+    "levels": [
+      { "level": "DEBUG", "ansi": "\u001b[36m", "icon": "🐛" },
+      { "level": "INFO", "ansi": "\u001b[32m", "icon": "ℹ️" },
+      { "level": "WARN", "ansi": "\u001b[33m", "icon": "⚠️" },
+      { "level": "ERROR", "ansi": "\u001b[31m", "icon": "❌" },
+      { "level": "CRITICAL", "ansi": "\u001b[35m", "icon": "🔥" }
+    ],
+    "bold_module_with_location": {
+      "location": "a.go:9",
+      "expected": "\u001b[1mapi/a.go:9\u001b[0m"
+    }
+  }
+}

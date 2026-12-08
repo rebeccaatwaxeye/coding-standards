@@ -1558,7 +1558,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nocturna-logger"
-version = "0.1.9"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "filetime",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "nocturna-logger-tauri"
-version = "0.1.9"
+version = "0.2.1"
 dependencies = [
  "nocturna-logger",
  "serde",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "nocturna-standards"
-version = "1.13.0"
+version = "1.13.1"
 dependencies = [
  "serde_json",
 ]

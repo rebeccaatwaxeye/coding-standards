@@ -135,14 +135,60 @@ pub fn format_ansi(entry: &LogEntry) -> String {
 mod tests {
     use super::*;
     use crate::types::LogLevel;
-    use serde_json::json;
 
-    fn make_entry(level: LogLevel) -> LogEntry {
+    // Parity fixtures — logger/parity-fixtures.json is the canonical source,
+    // shared by every language's format suite (§14.9). Assertions against it
+    // are byte-for-byte. Read at test runtime (not include_str!) so
+    // `cargo package` never needs a file outside the crate root.
+
+    fn fixtures() -> serde_json::Value {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../parity-fixtures.json");
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn fixture_entry(fx: &serde_json::Value, case: &serde_json::Value) -> LogEntry {
+        let base = &fx["base"];
+        let mut entry = LogEntry {
+            timestamp: base["timestamp"].as_str().unwrap().into(),
+            level: LogLevel::parse(case["level"].as_str().unwrap()).unwrap(),
+            module: base["module"].as_str().unwrap().into(),
+            message: base["message"].as_str().unwrap().into(),
+            location: None,
+            trace_id: None,
+            operation: None,
+            data: None,
+            error: None,
+        };
+        if let Some(v) = case.get("location").and_then(|v| v.as_str()) {
+            entry.location = Some(v.into());
+        }
+        if let Some(v) = case.get("traceId").and_then(|v| v.as_str()) {
+            entry.trace_id = Some(v.into());
+        }
+        if let Some(v) = case.get("operation").and_then(|v| v.as_str()) {
+            entry.operation = Some(v.into());
+        }
+        if let Some(v) = case.get("data") {
+            entry.data = Some(v.clone());
+        }
+        if let Some(v) = case.get("error") {
+            entry.error = Some(LogError {
+                name: v["name"].as_str().unwrap().into(),
+                message: v["message"].as_str().unwrap().into(),
+                stack: None,
+                code: None,
+            });
+        }
+        entry
+    }
+
+    fn base_entry(fx: &serde_json::Value, level: LogLevel) -> LogEntry {
+        let base = &fx["base"];
         LogEntry {
-            timestamp: "01-02-2026 14:05:32".into(),
+            timestamp: base["timestamp"].as_str().unwrap().into(),
             level,
-            module: "api".into(),
-            message: "server listening".into(),
+            module: base["module"].as_str().unwrap().into(),
+            message: base["message"].as_str().unwrap().into(),
             location: None,
             trace_id: None,
             operation: None,
@@ -152,122 +198,72 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_formats_timestamp_padded_level_tag_message() {
-        let mut entry = make_entry(LogLevel::Info);
-        entry.location = Some("server.rs:42".into());
-        assert_eq!(
-            format_plain_text(&entry),
-            "[01-02-2026 14:05:32] [INFO    ] [api/server.rs:42] server listening\n"
-        );
+    fn plain_text_parity_fixtures() {
+        let fx = fixtures();
+        for case in fx["plain_text"].as_array().unwrap() {
+            assert_eq!(
+                format_plain_text(&fixture_entry(&fx, case)),
+                case["expected"].as_str().unwrap(),
+                "{}",
+                case["name"]
+            );
+        }
     }
 
     #[test]
-    fn plain_text_pads_critical_to_eight_chars() {
-        let entry = make_entry(LogLevel::Critical);
-        assert!(format_plain_text(&entry).contains("[CRITICAL]"));
+    fn json_parity_fixtures() {
+        let fx = fixtures();
+        for case in fx["json"].as_array().unwrap() {
+            assert_eq!(
+                format_json(&fixture_entry(&fx, case)),
+                case["expected"].as_str().unwrap(),
+                "{}",
+                case["name"]
+            );
+        }
     }
 
     #[test]
-    fn plain_text_omits_location_when_absent() {
-        let entry = make_entry(LogLevel::Info);
-        assert_eq!(
-            format_plain_text(&entry),
-            "[01-02-2026 14:05:32] [INFO    ] [api] server listening\n"
-        );
+    fn ansi_parity_fixtures() {
+        let fx = fixtures();
+        let ansi = &fx["ansi"];
+
+        let line = format_ansi(&base_entry(&fx, LogLevel::Info));
+        assert!(line.contains(ansi["dim_timestamp"].as_str().unwrap()));
+
+        for case in ansi["levels"].as_array().unwrap() {
+            let level = LogLevel::parse(case["level"].as_str().unwrap()).unwrap();
+            let line = format_ansi(&base_entry(&fx, level));
+            assert!(
+                line.contains(case["ansi"].as_str().unwrap()),
+                "missing colour for {}",
+                case["level"]
+            );
+            assert!(
+                line.contains(case["icon"].as_str().unwrap()),
+                "missing icon for {}",
+                case["level"]
+            );
+        }
+
+        let bold = &ansi["bold_module_with_location"];
+        let mut entry = base_entry(&fx, LogLevel::Info);
+        entry.location = Some(bold["location"].as_str().unwrap().into());
+        assert!(format_ansi(&entry).contains(bold["expected"].as_str().unwrap()));
     }
 
-    #[test]
-    fn plain_text_appends_meta_suffix() {
-        let mut entry = make_entry(LogLevel::Info);
-        entry.trace_id = Some("abc".into());
-        entry.operation = Some("boot".into());
-        entry.error = Some(LogError {
-            name: "Error".into(),
-            message: "boom".into(),
-            stack: None,
-            code: None,
-        });
-        let line = format_plain_text(&entry);
-        assert!(line
-            .trim_end()
-            .ends_with("{traceId=abc, op=boot, error=boom}"));
-    }
-
-    #[test]
-    fn json_emits_core_fields_in_fixed_order() {
-        let entry = make_entry(LogLevel::Info);
-        let line = format_json(&entry);
-        assert!(line.ends_with('\n'));
-        let value: serde_json::Value = serde_json::from_str(line.trim_end()).unwrap();
-        assert_eq!(value["ts"], json!("01-02-2026 14:05:32"));
-        assert_eq!(value["level"], json!("INFO"));
-        assert_eq!(value["module"], json!("api"));
-        assert_eq!(value["msg"], json!("server listening"));
-        // key order is the parity contract
-        let keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys, vec!["ts", "level", "module", "msg"]);
-    }
+    // ---- language-specific extras (not part of the shared fixtures) ----
 
     #[test]
     fn json_omits_optional_fields_when_absent() {
-        let value: serde_json::Value =
-            serde_json::from_str(format_json(&make_entry(LogLevel::Info)).trim_end()).unwrap();
+        let fx = fixtures();
+        let line = format_json(&base_entry(&fx, LogLevel::Info));
+        assert!(line.ends_with('\n'));
+        let value: serde_json::Value = serde_json::from_str(line.trim_end()).unwrap();
         assert!(value.get("loc").is_none());
         assert!(value.get("traceId").is_none());
         assert!(value.get("op").is_none());
         assert!(value.get("data").is_none());
         assert!(value.get("error").is_none());
-    }
-
-    #[test]
-    fn json_includes_optional_fields_when_present() {
-        let mut entry = make_entry(LogLevel::Error);
-        entry.location = Some("a.rs:1".into());
-        entry.trace_id = Some("t1".into());
-        entry.operation = Some("op1".into());
-        entry.data = Some(json!({"x": 1}));
-        entry.error = Some(LogError {
-            name: "Error".into(),
-            message: "boom".into(),
-            stack: None,
-            code: None,
-        });
-        let value: serde_json::Value =
-            serde_json::from_str(format_json(&entry).trim_end()).unwrap();
-        assert_eq!(value["loc"], json!("a.rs:1"));
-        assert_eq!(value["traceId"], json!("t1"));
-        assert_eq!(value["op"], json!("op1"));
-        assert_eq!(value["data"], json!({"x": 1}));
-        assert_eq!(value["error"], json!({"name": "Error", "message": "boom"}));
-    }
-
-    #[test]
-    fn ansi_wraps_timestamp_in_dim_codes() {
-        let line = format_ansi(&make_entry(LogLevel::Info));
-        assert!(line.contains("\x1b[2m[01-02-2026 14:05:32]\x1b[0m"));
-    }
-
-    #[test]
-    fn ansi_maps_each_level_to_colour_and_icon() {
-        let cases: Vec<(LogLevel, &str, &str)> = vec![
-            (LogLevel::Debug, "\x1b[36m", "\u{1f41b}"),
-            (LogLevel::Info, "\x1b[32m", "\u{2139}\u{fe0f}"),
-            (LogLevel::Warn, "\x1b[33m", "\u{26a0}\u{fe0f}"),
-            (LogLevel::Error, "\x1b[31m", "\u{274c}"),
-            (LogLevel::Critical, "\x1b[35m", "\u{1f525}"),
-        ];
-        for (level, ansi, icon) in cases {
-            let line = format_ansi(&make_entry(level));
-            assert!(line.contains(ansi), "missing {ansi} for {}", level.as_str());
-            assert!(line.contains(icon), "missing {icon} for {}", level.as_str());
-        }
-    }
-
-    #[test]
-    fn ansi_bolds_the_module_tag() {
-        let mut entry = make_entry(LogLevel::Info);
-        entry.location = Some("a.rs:9".into());
-        let line = format_ansi(&entry);
-        assert!(line.contains("\x1b[1mapi/a.rs:9\x1b[0m"));
     }
 }

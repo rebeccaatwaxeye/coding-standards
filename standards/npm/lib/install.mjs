@@ -5,6 +5,7 @@
 // any tool's `status` agrees with any other tool's `install`:
 //   - stamp line: `<!-- nocturna-standards v<version> -->`
 //   - slice paths in AGENTS.md rewritten `rules/X.md` -> `agents/rules/X.md`
+//   - embedded `> Version X ·` line in AGENTS.md synced to the doc version
 //   - standards.json: version + installed languages
 //   - .cursorrules: generated header + core + slices concatenated
 import { createHash } from 'node:crypto'
@@ -23,10 +24,13 @@ export function sourceVersion(assetsDir) {
 	return match[1]
 }
 
-/** Core AGENTS.md as it should exist in the target: stamp + rewritten slice paths. */
+/** Core AGENTS.md as it should exist in the target: stamp, rewritten slice
+ * paths, and the embedded version line synced to the canonical doc version. */
 export function expectedCore(assetsDir, version) {
 	const core = readFileSync(join(assetsDir, 'AGENTS.md'), 'utf8')
-	const rewritten = core.replace(/`rules\/([a-z]+)\.md`/g, '`agents/rules/$1.md`')
+	const rewritten = core
+		.replace(/`rules\/([a-z]+)\.md`/g, '`agents/rules/$1.md`')
+		.replace(/^> Version \d+\.\d+\.\d+ ·/m, `> Version ${version} ·`)
 	return `<!-- nocturna-standards v${version} -->\n${rewritten}`
 }
 

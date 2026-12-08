@@ -1,58 +1,104 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { formatAnsi, formatBrowserArgs, formatJson, formatPlainText } from './format.js'
 import type { LogEntry } from './types.js'
 
-function makeEntry(overrides: Partial<LogEntry> = {}): LogEntry {
-	return {
-		timestamp: '01-02-2026 14:05:32',
-		level: 'INFO',
-		module: 'api',
-		message: 'server listening',
-		...overrides
+// Parity fixtures — ../../parity-fixtures.json is the canonical source,
+// shared by every language's format suite (§14.9). Assertions against it are
+// byte-for-byte; language-specific extras live at the bottom.
+
+interface ParityCase {
+	name: string
+	level: LogEntry['level']
+	location?: string
+	traceId?: string
+	operation?: string
+	data?: unknown
+	error?: { name: string; message: string }
+	expected: string
+}
+
+interface ParityFixtures {
+	base: { timestamp: string; module: string; message: string }
+	plain_text: ParityCase[]
+	json: ParityCase[]
+	ansi: {
+		dim_timestamp: string
+		levels: Array<{ level: LogEntry['level']; ansi: string; icon: string }>
+		bold_module_with_location: { location: string; expected: string }
 	}
 }
 
-describe('formatPlainText', () => {
-	it('formats timestamp, padded level, tag, and message', () => {
-		const line = formatPlainText(makeEntry({ location: 'server.ts:42' }))
-		expect(line).toBe('[01-02-2026 14:05:32] [INFO    ] [api/server.ts:42] server listening\n')
+const fixtures = JSON.parse(
+	readFileSync(new URL('../../parity-fixtures.json', import.meta.url), 'utf8')
+) as ParityFixtures
+
+function fixtureEntry(c: ParityCase): LogEntry {
+	return {
+		timestamp: fixtures.base.timestamp,
+		level: c.level,
+		module: fixtures.base.module,
+		message: fixtures.base.message,
+		...(c.location !== undefined && { location: c.location }),
+		...(c.traceId !== undefined && { traceId: c.traceId }),
+		...(c.operation !== undefined && { operation: c.operation }),
+		...(c.data !== undefined && { data: c.data }),
+		...(c.error !== undefined && { error: c.error })
+	}
+}
+
+function baseEntry(level: LogEntry['level'] = 'INFO'): LogEntry {
+	return {
+		timestamp: fixtures.base.timestamp,
+		level,
+		module: fixtures.base.module,
+		message: fixtures.base.message
+	}
+}
+
+describe('formatPlainText — parity fixtures', () => {
+	for (const c of fixtures.plain_text) {
+		it(c.name, () => {
+			expect(formatPlainText(fixtureEntry(c))).toBe(c.expected)
+		})
+	}
+})
+
+describe('formatJson — parity fixtures', () => {
+	for (const c of fixtures.json) {
+		it(c.name, () => {
+			expect(formatJson(fixtureEntry(c))).toBe(c.expected)
+		})
+	}
+})
+
+describe('formatAnsi — parity fixtures', () => {
+	it('wraps the timestamp in dim codes', () => {
+		expect(formatAnsi(baseEntry())).toContain(fixtures.ansi.dim_timestamp)
 	})
 
-	it('pads CRITICAL to the 8-char level column', () => {
-		const line = formatPlainText(makeEntry({ level: 'CRITICAL' }))
-		expect(line).toContain('[CRITICAL]')
+	it('maps each level to its ANSI colour and icon', () => {
+		for (const { level, ansi, icon } of fixtures.ansi.levels) {
+			const line = formatAnsi(baseEntry(level))
+			expect(line, `missing colour for ${level}`).toContain(ansi)
+			expect(line, `missing icon for ${level}`).toContain(icon)
+		}
 	})
 
-	it('omits the location segment when absent', () => {
-		const line = formatPlainText(makeEntry())
-		expect(line).toBe('[01-02-2026 14:05:32] [INFO    ] [api] server listening\n')
-	})
-
-	it('appends a meta suffix for traceId, operation, and error', () => {
-		const line = formatPlainText(
-			makeEntry({
-				traceId: 'abc',
-				operation: 'boot',
-				error: { name: 'Error', message: 'boom' }
-			})
-		)
-		expect(line.trimEnd().endsWith('{traceId=abc, op=boot, error=boom}')).toBe(true)
+	it('bolds the module tag', () => {
+		const bold = fixtures.ansi.bold_module_with_location
+		const line = formatAnsi({ ...baseEntry(), location: bold.location })
+		expect(line).toContain(bold.expected)
 	})
 })
 
-describe('formatJson', () => {
-	it('emits one complete JSON line with core fields', () => {
-		const line = formatJson(makeEntry())
-		const parsed = JSON.parse(line) as Record<string, unknown>
-		expect(line.endsWith('\n')).toBe(true)
-		expect(parsed).toMatchObject({
-			ts: '01-02-2026 14:05:32',
-			level: 'INFO',
-			module: 'api',
-			msg: 'server listening'
-		})
-	})
+// ---- Language-specific extras (not part of the shared fixtures) ----
 
+function makeEntry(overrides: Partial<LogEntry> = {}): LogEntry {
+	return { ...baseEntry(), ...overrides }
+}
+
+describe('formatJson — omissions', () => {
 	it('omits optional fields when absent', () => {
 		const parsed = JSON.parse(formatJson(makeEntry())) as Record<string, unknown>
 		expect(parsed).not.toHaveProperty('loc')
@@ -60,52 +106,6 @@ describe('formatJson', () => {
 		expect(parsed).not.toHaveProperty('op')
 		expect(parsed).not.toHaveProperty('data')
 		expect(parsed).not.toHaveProperty('error')
-	})
-
-	it('includes optional fields when present', () => {
-		const parsed = JSON.parse(
-			formatJson(
-				makeEntry({
-					location: 'a.ts:1',
-					traceId: 't1',
-					operation: 'op1',
-					data: { x: 1 },
-					error: { name: 'Error', message: 'boom' }
-				})
-			)
-		) as Record<string, unknown>
-		expect(parsed.loc).toBe('a.ts:1')
-		expect(parsed.traceId).toBe('t1')
-		expect(parsed.op).toBe('op1')
-		expect(parsed.data).toEqual({ x: 1 })
-		expect(parsed.error).toEqual({ name: 'Error', message: 'boom' })
-	})
-})
-
-describe('formatAnsi', () => {
-	it('wraps the timestamp in dim codes', () => {
-		const line = formatAnsi(makeEntry())
-		expect(line).toContain('\x1b[2m[01-02-2026 14:05:32]\x1b[0m')
-	})
-
-	it('maps each level to its ANSI colour and icon', () => {
-		const cases: Array<[LogEntry['level'], string, string]> = [
-			['DEBUG', '\x1b[36m', '🐛'],
-			['INFO', '\x1b[32m', 'ℹ️'],
-			['WARN', '\x1b[33m', '⚠️'],
-			['ERROR', '\x1b[31m', '❌'],
-			['CRITICAL', '\x1b[35m', '🔥']
-		]
-		for (const [level, ansi, icon] of cases) {
-			const line = formatAnsi(makeEntry({ level }))
-			expect(line).toContain(ansi)
-			expect(line).toContain(icon)
-		}
-	})
-
-	it('bolds the module tag', () => {
-		const line = formatAnsi(makeEntry({ location: 'a.ts:9' }))
-		expect(line).toContain('\x1b[1mapi/a.ts:9\x1b[0m')
 	})
 })
 

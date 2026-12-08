@@ -109,6 +109,13 @@ def test_keeps_old_files_when_pruning_disabled(tmp_dir):
     assert os.path.exists(os.path.join(tmp_dir, f"app-{TODAY}.log"))
 
 
+def test_retain_days_zero_disables_age_pruning(tmp_dir):
+    backdate(tmp_dir, "app-2020-01-01.log", NOW - 30 * 24 * 60 * 60)
+    sink = FileSink(FileSinkOptions(dir=tmp_dir, retain_days=0))
+    sink.write(make_entry())
+    assert os.path.exists(os.path.join(tmp_dir, "app-2020-01-01.log"))
+
+
 def test_honours_explicit_retention_overrides(tmp_dir):
     backdate(tmp_dir, "app-2026-11-06.log", NOW - 2 * 24 * 60 * 60)
     sink = FileSink(FileSinkOptions(dir=tmp_dir, retain_days=1))

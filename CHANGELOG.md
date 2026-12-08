@@ -2,6 +2,38 @@
 
 Notable changes to the `@nocturna/logger` packages and their release pipeline.
 
+## 0.2.2
+
+### Fixes
+
+- File sinks (TS, Rust, Python, PHP): a retention of `0` now actually
+  disables age pruning as documented — previously `retainDays: 0` with a
+  positive size cap deleted every log file older than ~0 ms on the first
+  write of the day. A size cap of `0` disables the size prune. The Go sink
+  already had safe semantics (0 = default, negative = disable); §14.7 now
+  specifies the disable values per stack.
+- `logger/golang`: the slog adapter promotes top-level string attributes
+  keyed `traceId`/`trace_id` and `operation`/`op` to the entry's contract
+  fields instead of burying them in data; `Meta.Data` now documents its
+  JSON normalisation (`[]byte` → base64).
+
+### Testing
+
+- Format parity expectations moved into one canonical file,
+  `logger/parity-fixtures.json`, loaded at test time by all five core
+  suites (TS, Rust, Python, PHP, Go) — byte-parity is now enforced from a
+  single source instead of hand-mirrored literals per language.
+
+## 0.2.1
+
+### Fixes
+
+- `logger/golang`: the `slog.Handler` adapter now flattens `slog.Group`
+  attributes recursively into dotted data keys (matching `WithGroup`
+  handling) instead of storing the raw group value, which JSON-marshalled
+  to `{}`. Empty group keys inline their attributes. Flattened keys still
+  redact by substring.
+
 ## 0.2.0
 
 ### New reference implementation (§14.9)

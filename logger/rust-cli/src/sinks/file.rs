@@ -19,10 +19,11 @@ pub struct FileSinkOptions {
     /// Directory to write log files into. Default: `./logs`.
     pub dir: PathBuf,
     /// How many days of log files to retain. Default: 14. Set to 0 to disable
-    /// pruning (not recommended).
+    /// age pruning (not recommended) — the size cap still applies unless
+    /// `max_total_size_mb` is also 0.
     pub retain_days: u32,
     /// Max total size of the log directory in MB. Default: 100. Oldest files
-    /// are pruned first when exceeded.
+    /// are pruned first when exceeded. Set to 0 to disable.
     pub max_total_size_mb: f64,
 }
 
@@ -166,14 +167,14 @@ fn prune(dir: &Path, retain_days: u32, max_total_size_mb: f64, now: DateTime<Loc
         };
         let mtime_ms = i64::try_from(mtime_ms.as_millis()).unwrap_or(i64::MAX);
         let age_ms = now_ms - mtime_ms;
-        let removed = age_ms > retain_ms && fs::remove_file(&path).is_ok();
+        let removed = retain_days > 0 && age_ms > retain_ms && fs::remove_file(&path).is_ok();
         if removed {
             total_size -= i64::try_from(metadata.len()).unwrap_or(0);
         }
     }
 
     // If over total size cap, prune oldest first
-    if total_size > max_bytes {
+    if max_total_size_mb > 0.0 && total_size > max_bytes {
         for file in &files {
             if total_size <= max_bytes {
                 break;
@@ -373,6 +374,27 @@ mod tests {
 
         assert!(dir.join("app-2020-01-01.log").exists());
         assert!(dir.join("app-2026-11-07.log").exists());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn retain_days_zero_disables_age_pruning() {
+        let dir = temp_dir();
+        backdate(
+            &dir,
+            "app-2020-01-01.log",
+            Local.with_ymd_and_hms(2026, 10, 8, 12, 0, 0).unwrap(),
+            10,
+        );
+
+        let sink = make_sink(FileSinkOptions {
+            dir: dir.clone(),
+            retain_days: 0,
+            ..Default::default()
+        });
+        sink.write_at(&make_entry(), fixed_now());
+
+        assert!(dir.join("app-2020-01-01.log").exists());
         fs::remove_dir_all(&dir).ok();
     }
 

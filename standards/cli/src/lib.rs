@@ -5,6 +5,7 @@
 //! so any tool's `status` agrees with any other tool's `install`:
 //! - stamp line: `<!-- nocturna-standards v<version> -->`
 //! - slice paths in AGENTS.md rewritten `` `rules/X.md` `` -> `` `agents/rules/X.md` ``
+//! - embedded `> Version X ·` line in AGENTS.md synced to the doc version
 //! - `agents/standards.json`: version + installed languages
 //! - `.cursorrules`: generated header + core + slices concatenated
 
@@ -68,11 +69,32 @@ fn rewrite_paths(core: &str) -> String {
     out
 }
 
-/// Core AGENTS.md as it should exist in the target: stamp + rewritten slice paths.
+/// Rewrite the embedded `> Version X.Y.Z ·` line to the canonical version so
+/// installed copies can never drift from the doc header.
+fn rewrite_version_line(content: &str, version: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    for line in content.split_inclusive('\n') {
+        let rewritten = line
+            .strip_prefix("> Version ")
+            .and_then(|rest| rest.find(" ·").map(|idx| (idx, rest)));
+        match rewritten {
+            Some((idx, rest)) => {
+                out.push_str("> Version ");
+                out.push_str(version);
+                out.push_str(&rest[idx..]);
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
+}
+
+/// Core AGENTS.md as it should exist in the target: stamp, rewritten slice
+/// paths, and the embedded version line synced to the canonical doc version.
 pub fn expected_core(version: &str) -> String {
     format!(
         "<!-- nocturna-standards v{version} -->\n{}",
-        rewrite_paths(AGENTS_MD)
+        rewrite_version_line(&rewrite_paths(AGENTS_MD), version)
     )
 }
 
@@ -367,6 +389,12 @@ mod tests {
             rewrite_paths("see `rules/rust.md` and rules/plain.md"),
             "see `agents/rules/rust.md` and rules/plain.md"
         );
+    }
+
+    #[test]
+    fn rewrite_version_line_syncs_embedded_version() {
+        let out = rewrite_version_line("> Version 0.0.1 · Canonical source\nother line\n", "9.9.9");
+        assert_eq!(out, "> Version 9.9.9 · Canonical source\nother line\n");
     }
 
     #[test]

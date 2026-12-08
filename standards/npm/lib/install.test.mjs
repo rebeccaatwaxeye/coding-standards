@@ -57,6 +57,13 @@ describe('install', () => {
 		expect(core).not.toContain('`rules/typescript.md`')
 	})
 
+	it('syncs the embedded version line to the doc version', () => {
+		const dir = freshTarget()
+		install(dir, ['typescript'], assetsDir)
+		const core = readFileSync(join(dir, 'AGENTS.md'), 'utf8')
+		expect(core).toContain(`> Version ${sourceVersion(assetsDir)} ·`)
+	})
+
 	it('stamps the standards document snapshot', () => {
 		const dir = freshTarget()
 		install(dir, ['rust'], assetsDir)

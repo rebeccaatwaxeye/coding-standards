@@ -36,12 +36,8 @@ func shouldLog(entry, minimum Level) bool {
 	return entry >= minimum
 }
 
-func envVar(key string) string {
-	return os.Getenv(key)
-}
-
 func envLevel() (Level, bool) {
-	raw := envVar("LOG_LEVEL")
+	raw := os.Getenv("LOG_LEVEL")
 	if raw == "" {
 		return 0, false
 	}
@@ -49,9 +45,9 @@ func envLevel() (Level, bool) {
 }
 
 func isDev() bool {
-	return envVar("NODE_ENV") == "development" || envVar("DEV") == "true"
+	return os.Getenv("NODE_ENV") == "development" || os.Getenv("DEV") == "true"
 }
 
 func isTest() bool {
-	return envVar("NODE_ENV") == "test"
+	return os.Getenv("NODE_ENV") == "test"
 }

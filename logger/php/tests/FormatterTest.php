@@ -8,125 +8,108 @@ use Nocturna\Logger\Entry;
 use Nocturna\Logger\Formatter;
 use PHPUnit\Framework\TestCase;
 
-/** Expected strings mirror node/src/format.test.ts — the parity contract. */
+/** Parity fixtures — ../../parity-fixtures.json is the canonical source,
+ * shared by every language's format suite (§14.9). Assertions against it are
+ * byte-for-byte; language-specific extras live at the bottom.
+ */
 final class FormatterTest extends TestCase
 {
-    private function makeEntry(string $level = 'INFO', array $overrides = []): array
+    private static array $fixtures;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$fixtures = json_decode(
+            (string) file_get_contents(__DIR__.'/../../parity-fixtures.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
+    }
+
+    private function fixtureEntry(array $case): array
     {
         $entry = Entry::make(
-            timestamp: '01-02-2026 14:05:32',
+            timestamp: self::$fixtures['base']['timestamp'],
+            level: $case['level'],
+            module: self::$fixtures['base']['module'],
+            message: self::$fixtures['base']['message'],
+        );
+        foreach (['location', 'traceId', 'operation', 'data', 'error'] as $key) {
+            if (array_key_exists($key, $case)) {
+                $entry[$key] = $case[$key];
+            }
+        }
+
+        return $entry;
+    }
+
+    private function baseEntry(string $level = 'INFO', array $overrides = []): array
+    {
+        $entry = Entry::make(
+            timestamp: self::$fixtures['base']['timestamp'],
             level: $level,
-            module: 'api',
-            message: 'server listening',
+            module: self::$fixtures['base']['module'],
+            message: self::$fixtures['base']['message'],
         );
 
         return array_merge($entry, $overrides);
     }
 
-    // ---- plain text ----
+    // ---- plain text — parity fixtures ----
 
-    public function testPlainTextFormatsTimestampPaddedLevelTagMessage(): void
+    public function testPlainTextParityFixtures(): void
     {
-        $entry = $this->makeEntry('INFO', ['location' => 'server.php:42']);
-        $this->assertSame(
-            "[01-02-2026 14:05:32] [INFO    ] [api/server.php:42] server listening\n",
-            Formatter::formatPlainText($entry)
-        );
+        foreach (self::$fixtures['plain_text'] as $case) {
+            $this->assertSame($case['expected'], Formatter::formatPlainText($this->fixtureEntry($case)), $case['name']);
+        }
     }
 
-    public function testPlainTextPadsCriticalToEightChars(): void
+    // ---- json — parity fixtures ----
+
+    public function testJsonParityFixtures(): void
     {
-        $this->assertStringContainsString('[CRITICAL]', Formatter::formatPlainText($this->makeEntry('CRITICAL')));
+        foreach (self::$fixtures['json'] as $case) {
+            $this->assertSame($case['expected'], Formatter::formatJson($this->fixtureEntry($case)), $case['name']);
+        }
     }
 
-    public function testPlainTextOmitsLocationWhenAbsent(): void
-    {
-        $this->assertSame(
-            "[01-02-2026 14:05:32] [INFO    ] [api] server listening\n",
-            Formatter::formatPlainText($this->makeEntry())
-        );
-    }
-
-    public function testPlainTextAppendsMetaSuffix(): void
-    {
-        $entry = $this->makeEntry('INFO', [
-            'traceId' => 'abc',
-            'operation' => 'boot',
-            'error' => Entry::error('Error', 'boom'),
-        ]);
-        $line = Formatter::formatPlainText($entry);
-        $this->assertStringEndsWith('{traceId=abc, op=boot, error=boom}', rtrim($line));
-    }
-
-    // ---- json ----
-
-    public function testJsonEmitsCoreFieldsInFixedOrder(): void
-    {
-        $line = Formatter::formatJson($this->makeEntry());
-        $this->assertTrue(str_ends_with($line, "\n"));
-        $decoded = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame('01-02-2026 14:05:32', $decoded['ts']);
-        $this->assertSame('INFO', $decoded['level']);
-        $this->assertSame('api', $decoded['module']);
-        $this->assertSame('server listening', $decoded['msg']);
-        $this->assertSame(['ts', 'level', 'module', 'msg'], array_keys($decoded));
-    }
-
-    public function testJsonOmitsOptionalFieldsWhenAbsent(): void
-    {
-        $decoded = json_decode(Formatter::formatJson($this->makeEntry()), true);
-        $this->assertArrayNotHasKey('loc', $decoded);
-        $this->assertArrayNotHasKey('traceId', $decoded);
-        $this->assertArrayNotHasKey('op', $decoded);
-        $this->assertArrayNotHasKey('data', $decoded);
-        $this->assertArrayNotHasKey('error', $decoded);
-    }
-
-    public function testJsonIncludesOptionalFieldsWhenPresent(): void
-    {
-        $entry = $this->makeEntry('ERROR', [
-            'location' => 'a.php:1',
-            'traceId' => 't1',
-            'operation' => 'op1',
-            'data' => ['x' => 1],
-            'error' => Entry::error('Error', 'boom'),
-        ]);
-        $decoded = json_decode(Formatter::formatJson($entry), true);
-        $this->assertSame('a.php:1', $decoded['loc']);
-        $this->assertSame('t1', $decoded['traceId']);
-        $this->assertSame('op1', $decoded['op']);
-        $this->assertSame(['x' => 1], $decoded['data']);
-        $this->assertSame(['name' => 'Error', 'message' => 'boom'], $decoded['error']);
-    }
-
-    // ---- ansi ----
+    // ---- ansi — parity fixtures ----
 
     public function testAnsiWrapsTimestampInDimCodes(): void
     {
-        $line = Formatter::formatAnsi($this->makeEntry());
-        $this->assertStringContainsString("\e[2m[01-02-2026 14:05:32]\e[0m", $line);
+        $this->assertStringContainsString(
+            self::$fixtures['ansi']['dim_timestamp'],
+            Formatter::formatAnsi($this->baseEntry())
+        );
     }
 
     public function testAnsiMapsEachLevelToColourAndIcon(): void
     {
-        $cases = [
-            ['DEBUG', "\e[36m", "\u{1F41B}"],
-            ['INFO', "\e[32m", "\u{2139}\u{FE0F}"],
-            ['WARN', "\e[33m", "\u{26A0}\u{FE0F}"],
-            ['ERROR', "\e[31m", "\u{274C}"],
-            ['CRITICAL', "\e[35m", "\u{1F525}"],
-        ];
-        foreach ($cases as [$level, $ansi, $icon]) {
-            $line = Formatter::formatAnsi($this->makeEntry($level));
-            $this->assertStringContainsString($ansi, $line, "missing $ansi for $level");
-            $this->assertStringContainsString($icon, $line, "missing $icon for $level");
+        foreach (self::$fixtures['ansi']['levels'] as $case) {
+            $line = Formatter::formatAnsi($this->baseEntry($case['level']));
+            $this->assertStringContainsString($case['ansi'], $line, 'missing colour for '.$case['level']);
+            $this->assertStringContainsString($case['icon'], $line, 'missing icon for '.$case['level']);
         }
     }
 
     public function testAnsiBoldsTheModuleTag(): void
     {
-        $entry = $this->makeEntry('INFO', ['location' => 'a.php:9']);
-        $this->assertStringContainsString("\e[1mapi/a.php:9\e[0m", Formatter::formatAnsi($entry));
+        $bold = self::$fixtures['ansi']['bold_module_with_location'];
+        $this->assertStringContainsString(
+            $bold['expected'],
+            Formatter::formatAnsi($this->baseEntry('INFO', ['location' => $bold['location']]))
+        );
+    }
+
+    // ---- language-specific extras (not part of the shared fixtures) ----
+
+    public function testJsonOmitsOptionalFieldsWhenAbsent(): void
+    {
+        $decoded = json_decode(Formatter::formatJson($this->baseEntry()), true);
+        $this->assertArrayNotHasKey('loc', $decoded);
+        $this->assertArrayNotHasKey('traceId', $decoded);
+        $this->assertArrayNotHasKey('op', $decoded);
+        $this->assertArrayNotHasKey('data', $decoded);
+        $this->assertArrayNotHasKey('error', $decoded);
     }
 
     // ---- entry helpers ----

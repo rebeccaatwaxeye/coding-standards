@@ -31,7 +31,7 @@ Packages publish to private OneDev registries (`nocturna.dev`): npm for TypeScri
 3. Release with `./scripts/release-standards.sh` — it syncs `standards/npm/package.json` and `standards/cli/Cargo.toml` to the doc version, runs the gates, commits, and tags `standards-vX.Y.Z`. Consumers detect stale installs via `status` (non-zero exit).
 4. Consumers update via their package manager (`pnpm update @nocturna/standards`, newer `--tag`/`--ref`) and re-run `install`; do not regenerate `.cursorrules` here.
 
-Note that all three installers (bash `install.sh`, the npm bin, the cargo CLI) produce **byte-identical output** — stamp line, path rewriting (`rules/X.md` → `agents/rules/X.md`), `standards.json` shape, and `.cursorrules` header. Change the format in one and you must change all three (`standards/agents/install.sh`, `standards/npm/lib/install.mjs`, `standards/cli/src/lib.rs`); each has tests asserting the shared contract. The standards version is independent of the logger package versions.
+Note that all three installers (bash `install.sh`, the npm bin, the cargo CLI) produce **byte-identical output** — stamp line, path rewriting (`rules/X.md` → `agents/rules/X.md`), embedded `> Version X ·` line synced to the doc version, `standards.json` shape, and `.cursorrules` header. Change the format in one and you must change all three (`standards/agents/install.sh`, `standards/npm/lib/install.mjs`, `standards/cli/src/lib.rs`); each has tests asserting the shared contract. The standards version is independent of the logger package versions.
 
 ## Commands
 

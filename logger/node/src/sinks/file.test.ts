@@ -107,6 +107,14 @@ describe('fileSink', () => {
 		expect(existsSync(join(dir, TODAY_FILE))).toBe(true)
 	})
 
+	it('retainDays: 0 disables age pruning while the size cap still applies', () => {
+		backdate('app-2020-01-01.log', new Date('2026-10-08T12:00:00'))
+
+		fileSink({ dir, retainDays: 0 }).write(makeEntry())
+
+		expect(existsSync(join(dir, 'app-2020-01-01.log'))).toBe(true)
+	})
+
 	it('honours explicit retention overrides', () => {
 		backdate('app-2026-11-06.log', new Date('2026-11-05T12:00:00'))
 

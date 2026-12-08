@@ -2,12 +2,147 @@ package logger
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
 
-// Parity fixtures — the same expected strings are asserted in every
-// language's test suite (§14.9). Byte-for-byte, not parsed.
+// Parity fixtures — ../parity-fixtures.json is the canonical source, shared
+// by every language's format suite (§14.9). Assertions here are byte-for-byte
+// against the file; language-specific extras live at the bottom.
+
+type parityError struct {
+	Name    string `json:"name"`
+	Message string `json:"message"`
+}
+
+type parityCase struct {
+	Name      string         `json:"name"`
+	Level     string         `json:"level"`
+	Location  string         `json:"location"`
+	TraceID   string         `json:"traceId"`
+	Operation string         `json:"operation"`
+	Data      map[string]any `json:"data"`
+	Error     *parityError   `json:"error"`
+	Expected  string         `json:"expected"`
+}
+
+type parityFixtures struct {
+	Base struct {
+		Timestamp string `json:"timestamp"`
+		Module    string `json:"module"`
+		Message   string `json:"message"`
+	} `json:"base"`
+	PlainText []parityCase `json:"plain_text"`
+	JSON      []parityCase `json:"json"`
+	ANSI      struct {
+		DimTimestamp string `json:"dim_timestamp"`
+		Levels       []struct {
+			Level string `json:"level"`
+			ANSI  string `json:"ansi"`
+			Icon  string `json:"icon"`
+		} `json:"levels"`
+		BoldModuleWithLocation struct {
+			Location string `json:"location"`
+			Expected string `json:"expected"`
+		} `json:"bold_module_with_location"`
+	} `json:"ansi"`
+}
+
+func loadParityFixtures(t *testing.T) parityFixtures {
+	t.Helper()
+	raw, err := os.ReadFile("../parity-fixtures.json")
+	if err != nil {
+		t.Fatalf("load parity fixtures: %v", err)
+	}
+	var fixtures parityFixtures
+	if err := json.Unmarshal(raw, &fixtures); err != nil {
+		t.Fatalf("parse parity fixtures: %v", err)
+	}
+	return fixtures
+}
+
+func (f parityFixtures) baseEntry(level Level) Entry {
+	return Entry{
+		Timestamp: f.Base.Timestamp,
+		Level:     level,
+		Module:    f.Base.Module,
+		Message:   f.Base.Message,
+	}
+}
+
+func (f parityFixtures) entry(t *testing.T, c parityCase) Entry {
+	t.Helper()
+	level, ok := ParseLevel(c.Level)
+	if !ok {
+		t.Fatalf("fixture level %q does not parse", c.Level)
+	}
+	entry := f.baseEntry(level)
+	entry.Location = c.Location
+	entry.TraceID = c.TraceID
+	entry.Operation = c.Operation
+	if c.Data != nil {
+		entry.Data = normalizeData(c.Data)
+	}
+	if c.Error != nil {
+		entry.Error = &Error{Name: c.Error.Name, Message: c.Error.Message}
+	}
+	return entry
+}
+
+func TestPlainTextParityFixtures(t *testing.T) {
+	fixtures := loadParityFixtures(t)
+	for _, c := range fixtures.PlainText {
+		t.Run(c.Name, func(t *testing.T) {
+			if got := FormatPlainText(fixtures.entry(t, c)); got != c.Expected {
+				t.Errorf("got %q, want %q", got, c.Expected)
+			}
+		})
+	}
+}
+
+func TestJSONParityFixtures(t *testing.T) {
+	fixtures := loadParityFixtures(t)
+	for _, c := range fixtures.JSON {
+		t.Run(c.Name, func(t *testing.T) {
+			if got := FormatJSON(fixtures.entry(t, c)); got != c.Expected {
+				t.Errorf("got %q, want %q", got, c.Expected)
+			}
+		})
+	}
+}
+
+func TestANSIParityFixtures(t *testing.T) {
+	fixtures := loadParityFixtures(t)
+
+	line := FormatANSI(fixtures.baseEntry(LevelInfo))
+	if !strings.Contains(line, fixtures.ANSI.DimTimestamp) {
+		t.Errorf("missing dim timestamp %q in %q", fixtures.ANSI.DimTimestamp, line)
+	}
+
+	for _, lc := range fixtures.ANSI.Levels {
+		level, ok := ParseLevel(lc.Level)
+		if !ok {
+			t.Fatalf("fixture level %q does not parse", lc.Level)
+		}
+		line := FormatANSI(fixtures.baseEntry(level))
+		if !strings.Contains(line, lc.ANSI) {
+			t.Errorf("missing colour %q for %s", lc.ANSI, lc.Level)
+		}
+		if !strings.Contains(line, lc.Icon) {
+			t.Errorf("missing icon %q for %s", lc.Icon, lc.Level)
+		}
+	}
+
+	bold := fixtures.ANSI.BoldModuleWithLocation
+	entry := fixtures.baseEntry(LevelInfo)
+	entry.Location = bold.Location
+	if line := FormatANSI(entry); !strings.Contains(line, bold.Expected) {
+		t.Errorf("missing bold tag %q in %q", bold.Expected, line)
+	}
+}
+
+// ---- Language-specific extras (not part of the shared fixtures) ----
 
 func makeEntry(level Level) Entry {
 	return Entry{
@@ -18,67 +153,12 @@ func makeEntry(level Level) Entry {
 	}
 }
 
-func TestPlainTextFormatsTimestampPaddedLevelTagMessage(t *testing.T) {
-	entry := makeEntry(LevelInfo)
-	entry.Location = "server.go:42"
-	want := "[01-02-2026 14:05:32] [INFO    ] [api/server.go:42] server listening\n"
-	if got := FormatPlainText(entry); got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-func TestPlainTextPadsCriticalToEightChars(t *testing.T) {
-	if got := FormatPlainText(makeEntry(LevelCritical)); !strings.Contains(got, "[CRITICAL]") {
-		t.Errorf("missing [CRITICAL] in %q", got)
-	}
-}
-
-func TestPlainTextOmitsLocationWhenAbsent(t *testing.T) {
-	want := "[01-02-2026 14:05:32] [INFO    ] [api] server listening\n"
-	if got := FormatPlainText(makeEntry(LevelInfo)); got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-func TestPlainTextAppendsMetaSuffix(t *testing.T) {
-	entry := makeEntry(LevelInfo)
-	entry.TraceID = "abc"
-	entry.Operation = "boot"
-	entry.Error = &Error{Name: "Error", Message: "boom"}
-	got := FormatPlainText(entry)
-	if !strings.HasSuffix(strings.TrimRight(got, "\n"), "{traceId=abc, op=boot, error=boom}") {
-		t.Errorf("missing meta suffix in %q", got)
-	}
-}
-
-func TestJSONEmitsCoreFieldsInFixedOrder(t *testing.T) {
-	want := `{"ts":"01-02-2026 14:05:32","level":"INFO","module":"api","msg":"server listening"}` + "\n"
-	if got := FormatJSON(makeEntry(LevelInfo)); got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 func TestJSONOmitsOptionalFieldsWhenAbsent(t *testing.T) {
 	line := FormatJSON(makeEntry(LevelInfo))
 	for _, key := range []string{`"loc"`, `"traceId"`, `"op"`, `"data"`, `"error"`} {
 		if strings.Contains(line, key) {
 			t.Errorf("unexpected %s in %q", key, line)
 		}
-	}
-}
-
-func TestJSONIncludesOptionalFieldsWhenPresent(t *testing.T) {
-	entry := makeEntry(LevelError)
-	entry.Location = "a.go:1"
-	entry.TraceID = "t1"
-	entry.Operation = "op1"
-	entry.Data = map[string]any{"x": json.Number("1")}
-	entry.Error = &Error{Name: "Error", Message: "boom"}
-	want := `{"ts":"01-02-2026 14:05:32","level":"ERROR","module":"api","msg":"server listening",` +
-		`"loc":"a.go:1","traceId":"t1","op":"op1","data":{"x":1},` +
-		`"error":{"name":"Error","message":"boom"}}` + "\n"
-	if got := FormatJSON(entry); got != want {
-		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -97,44 +177,5 @@ func TestJSONDoesNotHTMLEscape(t *testing.T) {
 	want := `"msg":"a<b> & \"c\""`
 	if got := FormatJSON(entry); !strings.Contains(got, want) {
 		t.Errorf("missing %q in %q", want, got)
-	}
-}
-
-func TestANSIWrapsTimestampInDimCodes(t *testing.T) {
-	line := FormatANSI(makeEntry(LevelInfo))
-	if !strings.Contains(line, "\x1b[2m[01-02-2026 14:05:32]\x1b[0m") {
-		t.Errorf("missing dim timestamp in %q", line)
-	}
-}
-
-func TestANSIMapsEachLevelToColourAndIcon(t *testing.T) {
-	cases := []struct {
-		level Level
-		ansi  string
-		icon  string
-	}{
-		{LevelDebug, "\x1b[36m", "\U0001f41b"},
-		{LevelInfo, "\x1b[32m", "ℹ️"},
-		{LevelWarn, "\x1b[33m", "⚠️"},
-		{LevelError, "\x1b[31m", "❌"},
-		{LevelCritical, "\x1b[35m", "\U0001f525"},
-	}
-	for _, tc := range cases {
-		line := FormatANSI(makeEntry(tc.level))
-		if !strings.Contains(line, tc.ansi) {
-			t.Errorf("missing colour %q for %s", tc.ansi, tc.level)
-		}
-		if !strings.Contains(line, tc.icon) {
-			t.Errorf("missing icon %q for %s", tc.icon, tc.level)
-		}
-	}
-}
-
-func TestANSIBoldsTheModuleTag(t *testing.T) {
-	entry := makeEntry(LevelInfo)
-	entry.Location = "a.go:9"
-	line := FormatANSI(entry)
-	if !strings.Contains(line, "\x1b[1mapi/a.go:9\x1b[0m") {
-		t.Errorf("missing bold module tag in %q", line)
 	}
 }

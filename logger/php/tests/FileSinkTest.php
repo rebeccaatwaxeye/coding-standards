@@ -164,6 +164,18 @@ final class FileSinkTest extends TestCase
         $this->assertFileExists($dir.'/app-'.$this->today.'.log');
     }
 
+    public function testRetainDaysZeroDisablesAgePruning(): void
+    {
+        $dir = $this->tmpDir();
+        $this->dirs[] = $dir;
+        $this->backdate($dir, 'app-2020-01-01.log', $this->now - 30 * 24 * 60 * 60);
+
+        $sink = $this->makeSink(['dir' => $dir, 'retain_days' => 0]);
+        $sink->write($this->makeEntry());
+
+        $this->assertFileExists($dir.'/app-2020-01-01.log');
+    }
+
     public function testHonoursExplicitRetentionOverrides(): void
     {
         $dir = $this->tmpDir();
