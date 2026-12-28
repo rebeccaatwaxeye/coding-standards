@@ -14,8 +14,17 @@ export interface NocturnaLoggerRule {
  *
  * @example
  * ```js
+ * import tseslint from '@typescript-eslint/eslint-plugin'
+ * import tsParser from '@typescript-eslint/parser'
  * import { nocturnaLoggerRules } from '@nocturna/logger/configs'
- * export default [...nocturnaLoggerRules]
+ * export default [
+ *   {
+ *     files: ['src/*.ts'],
+ *     languageOptions: { parser: tsParser },
+ *     plugins: { '@typescript-eslint': tseslint },
+ *   },
+ *   ...nocturnaLoggerRules,
+ * ]
  * ```
  */
 export declare const nocturnaLoggerRules: NocturnaLoggerRule[]

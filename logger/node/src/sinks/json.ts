@@ -21,8 +21,8 @@ export interface JsonSinkOptions {
  * Use in containerised services where the platform collects logs
  * (Uptrace, Loki, Bugsink, CloudWatch, etc.).
  *
- * When `LOG_FORMAT=json` is set, the createLogger factory wires this in
- * automatically alongside the console sink.
+ * When `LOG_FORMAT=json` is set on a Node server (no browser `window`), the
+ * createLogger factory wires this in as the default sink.
  */
 export function jsonSink(options: JsonSinkOptions = {}): Sink {
 	const output = options.output ?? 'stdout'

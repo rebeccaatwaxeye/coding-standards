@@ -134,4 +134,30 @@ describe('formatBrowserArgs', () => {
 		const args = formatBrowserArgs(makeEntry({ error }))
 		expect(args.at(-1)).toEqual(error)
 	})
+
+	it('appends data, trace context, then error in a deterministic order', () => {
+		const data = { orderId: 42 }
+		const error = { name: 'Error', message: 'boom' }
+		const entry = makeEntry({ data, traceId: 'trace-1', operation: 'pay', error })
+		const args = formatBrowserArgs(entry)
+
+		expect(args).toHaveLength(6)
+		expect(args[3]).toEqual(data)
+		expect(args[4]).toEqual({ traceId: 'trace-1', operation: 'pay' })
+		expect(args[5]).toEqual(error)
+		// data without trace context still sits right after the styles
+		const dataOnly = formatBrowserArgs(makeEntry({ data, error }))
+		expect(dataOnly).toHaveLength(5)
+		expect(dataOnly[3]).toEqual(data)
+		expect(dataOnly[4]).toEqual(error)
+	})
+
+	it('includes trace-only or operation-only context objects and omits absent data', () => {
+		const traceOnly = formatBrowserArgs(makeEntry({ traceId: 't-only' }))
+		expect(traceOnly.slice(3)).toEqual([{ traceId: 't-only' }])
+		const opOnly = formatBrowserArgs(makeEntry({ operation: 'boot' }))
+		expect(opOnly.slice(3)).toEqual([{ operation: 'boot' }])
+		const bare = formatBrowserArgs(makeEntry())
+		expect(bare.slice(3)).toEqual([])
+	})
 })

@@ -18,13 +18,21 @@ function captureSink(): Sink & { entries: LogEntry[] } {
 describe('createLogger', () => {
 	const originalEnv = process.env.NODE_ENV
 	const originalLogLevel = process.env.LOG_LEVEL
+	const originalLogFormat = process.env.LOG_FORMAT
 
 	beforeEach(() => {
 		delete process.env.LOG_LEVEL
+		delete process.env.LOG_FORMAT
 		process.env.NODE_ENV = 'development'
 	})
 
 	afterEach(() => {
+		vi.unstubAllGlobals()
+		if (originalLogFormat === undefined) {
+			delete process.env.LOG_FORMAT
+		} else {
+			process.env.LOG_FORMAT = originalLogFormat
+		}
 		process.env.NODE_ENV = originalEnv
 		if (originalLogLevel === undefined) {
 			delete process.env.LOG_LEVEL
@@ -109,6 +117,17 @@ describe('createLogger', () => {
 			expect(entry.module).toBe('api')
 			expect(entry.message).toBe('server started')
 			expect(entry.timestamp).toMatch(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2}$/)
+		})
+
+		it('captures caller location as file:line without a column suffix', () => {
+			const sink = captureSink()
+			const log = createLogger({ module: 'api', level: 'DEBUG', sinks: [sink] })
+
+			log.info('located')
+
+			const location = sink.entries[0]!.location
+			expect(location).toBeDefined()
+			expect(location).toMatch(/\.(?:ts|js):\d+$/)
 		})
 
 		it('carries traceId, operation, and data from meta', () => {
@@ -268,6 +287,45 @@ describe('createLogger', () => {
 			expect(stderrSpy).not.toHaveBeenCalled()
 		})
 
+		it('falls back to console.error when process.stderr is unavailable', () => {
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
+				/* no-op */
+			})
+			vi.stubGlobal('process', { env: {}, stderr: undefined })
+			let calls = 0
+			const brokenSink: Sink = {
+				write() {
+					calls += 1
+					throw new Error('browser-ish failure')
+				}
+			}
+			const log = createLogger({ module: 'browser-mod', level: 'DEBUG', sinks: [brokenSink] })
+
+			expect(() => log.info('first')).not.toThrow()
+			expect(() => log.info('second')).not.toThrow()
+
+			expect(calls).toBe(1)
+			expect(consoleErrorSpy).toHaveBeenCalledTimes(1)
+			expect(String(consoleErrorSpy.mock.calls[0]![0])).toContain('browser-ish failure')
+		})
+
+		it('falls back to console.error when process global is undefined', () => {
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
+				/* no-op */
+			})
+			vi.stubGlobal('process', undefined)
+			const brokenSink: Sink = {
+				write() {
+					throw new Error('no process here')
+				}
+			}
+			const log = createLogger({ module: 'bare', level: 'DEBUG', sinks: [brokenSink] })
+
+			expect(() => log.warn('hello')).not.toThrow()
+			expect(consoleErrorSpy).toHaveBeenCalledTimes(1)
+			expect(String(consoleErrorSpy.mock.calls[0]![0])).toContain('no process here')
+		})
+
 		it('keeps working with healthy sinks when one fails', () => {
 			vi.spyOn(process.stderr, 'write').mockReturnValue(true)
 			const brokenSink: Sink = {
@@ -320,5 +378,58 @@ describe('createLogger', () => {
 
 			expect(() => log.dispose()).not.toThrow()
 		})
+	})
+})
+
+describe('createLogger default sinks', () => {
+	afterEach(() => {
+		delete process.env.LOG_FORMAT
+		vi.unstubAllGlobals()
+		vi.restoreAllMocks()
+	})
+
+	it('uses the JSON stdout sink when LOG_FORMAT=json on a Node server', () => {
+		process.env.LOG_FORMAT = 'json'
+		process.env.LOG_LEVEL = 'INFO'
+		const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+		const log = createLogger({ module: 'svc' })
+
+		try {
+			log.info('started', { data: { port: 8080 } })
+		} finally {
+			delete process.env.LOG_LEVEL
+		}
+
+		expect(writeSpy).toHaveBeenCalledTimes(1)
+		const line = String(writeSpy.mock.calls[0]![0])
+		const parsed = JSON.parse(line) as Record<string, unknown>
+		expect(parsed.level).toBe('INFO')
+		expect(parsed.msg).toBe('started')
+		expect(parsed.data).toEqual({ port: 8080 })
+	})
+
+	it('uses consoleSink (not stdout JSON) in a browser even when LOG_FORMAT=json', () => {
+		process.env.LOG_FORMAT = 'JSON'
+		vi.stubGlobal('window', { document: {} })
+		const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {
+			/* no-op */
+		})
+		const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+		const log = createLogger({ module: 'ui', level: 'INFO' })
+
+		log.info('browser boot')
+
+		expect(infoSpy).toHaveBeenCalledTimes(1)
+		expect(writeSpy).not.toHaveBeenCalled()
+	})
+
+	it('uses ANSI consoleSink by default when LOG_FORMAT is unset or non-json', () => {
+		const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+		const log = createLogger({ module: 'svc', level: 'INFO' })
+
+		log.info('plain text mode')
+
+		expect(writeSpy).toHaveBeenCalledTimes(1)
+		expect(String(writeSpy.mock.calls[0]![0])).toContain('\x1b[')
 	})
 })

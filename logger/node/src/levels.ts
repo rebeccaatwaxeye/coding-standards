@@ -59,7 +59,7 @@ function isTest(): boolean {
  * Read an env var in a way that works in Node, Bun, Deno, and browser.
  * Browsers return undefined (no env vars).
  */
-function getEnv(key: string): string | undefined {
+export function getEnv(key: string): string | undefined {
 	if (typeof process !== 'undefined' && process.env?.[key] !== undefined) {
 		return process.env[key]
 	}

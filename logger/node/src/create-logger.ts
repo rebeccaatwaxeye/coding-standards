@@ -1,7 +1,8 @@
-import { resolveLevel, shouldLog } from './levels.js'
+import { getEnv, resolveLevel, shouldLog } from './levels.js'
 import { formatMessage, normaliseError } from './message.js'
 import { buildPatterns, redactEntry } from './redact.js'
 import { consoleSink } from './sinks/console.js'
+import { jsonSink } from './sinks/json.js'
 import type { LogEntry, Logger, LoggerOptions, LogLevel, LogMeta, Sink } from './types.js'
 
 /**
@@ -30,7 +31,7 @@ export function createLogger(options: LoggerOptions): Logger {
 	)
 
 	// Deep-copy sinks array at creation time; disable any that fail during write.
-	const activeSinks: Sink[] = [...(options.sinks ?? [consoleSink()])]
+	const activeSinks: Sink[] = [...(options.sinks ?? defaultSinks())]
 	const disabledSinks = new Set<Sink>()
 
 	function write(level: LogLevel, msg: unknown, meta?: LogMeta): void {
@@ -47,8 +48,7 @@ export function createLogger(options: LoggerOptions): Logger {
 				sink.write(clean)
 			} catch (err) {
 				disabledSinks.add(sink)
-				const errMsg = err instanceof Error ? err.message : String(err)
-				process.stderr.write(`[logger/${options.module}] sink failed: ${errMsg}\n`)
+				reportSinkFailure(options.module, err)
 			}
 		}
 	}
@@ -78,6 +78,28 @@ export function createLogger(options: LoggerOptions): Logger {
 }
 
 // ---- Internals ----
+
+function defaultSinks(): Sink[] {
+	if (
+		getEnv('LOG_FORMAT')?.toLowerCase() === 'json' &&
+		typeof process !== 'undefined' &&
+		process.stdout &&
+		typeof window === 'undefined'
+	) {
+		return [jsonSink({ output: 'stdout' })]
+	}
+	return [consoleSink()]
+}
+
+function reportSinkFailure(module: string, err: unknown): void {
+	const errMsg = err instanceof Error ? err.message : String(err)
+	const message = `[logger/${module}] sink failed: ${errMsg}`
+	if (typeof process !== 'undefined' && process.stderr) {
+		process.stderr.write(`${message}\n`)
+	} else {
+		console.error(message)
+	}
+}
 
 function buildEntry(level: LogLevel, module: string, message: string, meta?: LogMeta): LogEntry {
 	return {
@@ -122,7 +144,8 @@ function getCallerLocation(): string | undefined {
 		if (match) {
 			const raw = match[1] ?? match[2]
 			if (!raw) continue
-			return raw.replace(/^.*[\\/]/, '').replace(/:\d+$/, '')
+			// Strip trailing `:col` only — keep `<basename>.ts:<line>`.
+			return raw.replace(/^.*[\\/]/, '').replace(/(:\d+):\d+$/, '$1')
 		}
 	}
 	return undefined

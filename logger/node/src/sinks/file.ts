@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { formatPlainText } from '../format.js'
+import { getEnv } from '../levels.js'
 import type { LogEntry, Sink } from '../types.js'
 
 /**
@@ -9,7 +10,7 @@ import type { LogEntry, Sink } from '../types.js'
 export interface FileSinkOptions {
 	/**
 	 * Directory to write log files into.
-	 * Default: `./logs`
+	 * Default: `LOG_DIR` env or `./logs`
 	 */
 	dir?: string
 	/**
@@ -37,7 +38,7 @@ export interface FileSinkOptions {
  * NOT for browser/renderer — there is no filesystem there.
  */
 export function fileSink(options: FileSinkOptions = {}): Sink {
-	const dir = options.dir ?? './logs'
+	const dir = options.dir ?? getEnv('LOG_DIR') ?? './logs'
 	const retainDays = options.retainDays ?? 14
 	const maxTotalSizeMB = options.maxTotalSizeMB ?? 100
 

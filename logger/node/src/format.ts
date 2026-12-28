@@ -109,7 +109,9 @@ export function formatAnsi(entry: LogEntry): string {
 }
 
 /**
- * Browser console arguments — badge style + message, for use with `console[level](...)`.
+ * Browser console arguments — badge style + message, plus structured data,
+ * trace context (`traceId`/`operation`), and error object when present, for
+ * use with `console[level](...)`.
  */
 export function formatBrowserArgs(entry: LogEntry): [string, string, ...unknown[]] {
 	const color = BROWSER_COLOURS[hashModule(entry.module) % BROWSER_COLOURS.length]
@@ -118,7 +120,16 @@ export function formatBrowserArgs(entry: LogEntry): [string, string, ...unknown[
 	const badge = `%c ${entry.module}${location} %c ${icon} ${entry.level} ${entry.message}`
 	const badgeStyle = `background:${color};color:#fff;padding:2px 4px;border-radius:3px;font-weight:bold;`
 	const resetStyle = 'background:transparent;color:inherit;'
-	return [badge, badgeStyle, resetStyle, ...(entry.error ? [entry.error] : [])]
+	const extra: unknown[] = []
+	if (entry.data !== undefined) extra.push(entry.data)
+	if (entry.traceId || entry.operation) {
+		const context: Record<string, string> = {}
+		if (entry.traceId) context.traceId = entry.traceId
+		if (entry.operation) context.operation = entry.operation
+		extra.push(context)
+	}
+	if (entry.error) extra.push(entry.error)
+	return [badge, badgeStyle, resetStyle, ...extra]
 }
 
 function buildMetaSuffix(entry: LogEntry): string {

@@ -12,7 +12,8 @@
     "./configs": {
       "types": "./configs/eslint.flat.d.ts",
       "import": "./configs/eslint.flat.js"
-    }
+    },
+    "./configs/biome.json": "./configs/biome.json"
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

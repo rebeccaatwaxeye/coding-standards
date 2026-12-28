@@ -1,10 +1,20 @@
 /**
  * ESLint flat config snippet for enforcing §14.4 — No Swallowed Errors.
  *
- * Usage in your project's eslint.config.js:
+ * Usage in your project's eslint.config.js (register the TypeScript plugin
+ * and parser so `@typescript-eslint/no-unused-vars` is defined):
  * ```js
+ * import tseslint from '@typescript-eslint/eslint-plugin'
+ * import tsParser from '@typescript-eslint/parser'
  * import { nocturnaLoggerRules } from '@nocturna/logger/configs'
- * export default [...nocturnaLoggerRules]
+ * export default [
+ *   {
+ *     files: ['src/*.ts'],
+ *     languageOptions: { parser: tsParser },
+ *     plugins: { '@typescript-eslint': tseslint },
+ *   },
+ *   ...nocturnaLoggerRules,
+ * ]
  * ```
  *
  * Or inline the rules directly:

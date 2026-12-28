@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createLogger } from '../create-logger.js'
 import type { LogEntry } from '../types.js'
 import { consoleSink } from './console.js'
 
@@ -94,5 +95,27 @@ describe('consoleSink (browser)', () => {
 		consoleSink().write(makeEntry({ level: 'WARN' }))
 
 		expect(warnSpy).toHaveBeenCalledTimes(1)
+	})
+
+	it('passes data and trace context as inspectable args in the browser', () => {
+		const infoSpy = stubBrowser()
+		const data = { orderId: 99 }
+		const error = { name: 'Error', message: 'failed' }
+
+		consoleSink().write(makeEntry({ data, traceId: 'trace-xyz', operation: 'checkout', error }))
+
+		const args = infoSpy.mock.calls[0]!
+		expect(args.slice(3)).toEqual([data, { traceId: 'trace-xyz', operation: 'checkout' }, error])
+	})
+
+	it('redacts data.password before console args reach browser DevTools', () => {
+		const infoSpy = stubBrowser()
+		const log = createLogger({ module: 'web', level: 'DEBUG', sinks: [consoleSink()] })
+
+		log.info('login', { data: { user: 'alice', password: 'hunter2' }, traceId: 'tr-7' })
+
+		const args = infoSpy.mock.calls[0]!
+		expect(args[3]).toEqual({ user: 'alice', password: '[REDACTED]' })
+		expect(args[4]).toEqual({ traceId: 'tr-7' })
 	})
 })

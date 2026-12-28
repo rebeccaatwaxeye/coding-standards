@@ -36,6 +36,7 @@ describe('fileSink', () => {
 	})
 
 	afterEach(() => {
+		vi.unstubAllEnvs()
 		vi.useRealTimers()
 		rmSync(dir, { recursive: true, force: true })
 	})
@@ -121,5 +122,30 @@ describe('fileSink', () => {
 		fileSink({ dir, retainDays: 1 }).write(makeEntry())
 
 		expect(existsSync(join(dir, 'app-2026-11-06.log'))).toBe(false)
+	})
+
+	it('honours LOG_DIR env when options.dir is omitted', () => {
+		const envDir = join(dir, 'env-logs')
+		vi.stubEnv('LOG_DIR', envDir)
+
+		fileSink({ retainDays: 0 }).write(makeEntry())
+
+		expect(readFileSync(join(envDir, TODAY_FILE), 'utf8')).toContain('hello')
+	})
+
+	it('prefers explicit options.dir over LOG_DIR env', () => {
+		const envDir = join(dir, 'env-logs')
+		vi.stubEnv('LOG_DIR', envDir)
+
+		fileSink({ dir, retainDays: 0 }).write(makeEntry())
+
+		expect(existsSync(join(dir, TODAY_FILE))).toBe(true)
+		expect(existsSync(envDir)).toBe(false)
+	})
+
+	it('falls back to ./logs when LOG_DIR is unset without touching disk at build', () => {
+		vi.stubEnv('LOG_DIR', '')
+		delete process.env.LOG_DIR
+		expect(() => fileSink()).not.toThrow()
 	})
 })

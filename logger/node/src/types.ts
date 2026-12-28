@@ -96,7 +96,7 @@ export interface LoggerOptions {
 	 * Default: `DEBUG` in development, `ERROR` in production, overridden by `LOG_LEVEL` env.
 	 */
 	level?: LogLevel
-	/** Sinks to write to. Default: `[consoleSink()]` */
+	/** Sinks to write to. Default: `[jsonSink()]` when `LOG_FORMAT=json` on Node servers, else `[consoleSink()]` */
 	sinks?: Sink[]
 	/**
 	 * Mandatory redaction — always on, cannot be disabled.
