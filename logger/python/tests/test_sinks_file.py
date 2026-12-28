@@ -121,3 +121,89 @@ def test_honours_explicit_retention_overrides(tmp_dir):
     sink = FileSink(FileSinkOptions(dir=tmp_dir, retain_days=1))
     sink.write(make_entry())
     assert not os.path.exists(os.path.join(tmp_dir, "app-2026-11-06.log"))
+
+
+def test_log_dir_env_used_when_dir_not_explicit(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOG_DIR", str(tmp_path / "env-logs"))
+    sink = file_sink()
+    sink.write(make_entry())
+    assert os.path.exists(tmp_path / "env-logs" / f"app-{TODAY}.log")
+
+
+def test_explicit_dir_wins_over_log_dir_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOG_DIR", str(tmp_path / "env-logs"))
+    explicit = str(tmp_path / "explicit-logs")
+    sink = file_sink(FileSinkOptions(dir=explicit))
+    sink.write(make_entry())
+    assert os.path.exists(os.path.join(explicit, f"app-{TODAY}.log"))
+    assert not os.path.exists(tmp_path / "env-logs")
+
+
+def test_default_dir_falls_back_to_dot_logs_when_env_unset(tmp_path, monkeypatch):
+    monkeypatch.delenv("LOG_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    sink = file_sink(FileSinkOptions())
+    sink.write(make_entry())
+    assert os.path.exists(tmp_path / "logs" / f"app-{TODAY}.log")
+
+
+def test_empty_log_dir_env_falls_back_to_dot_logs(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOG_DIR", "")
+    monkeypatch.chdir(tmp_path)
+    sink = file_sink()
+    sink.write(make_entry())
+    assert os.path.exists(tmp_path / "logs" / f"app-{TODAY}.log")
+
+
+def test_age_prune_unlink_failure_warns_on_stderr(tmp_path, monkeypatch, capsys):
+    backdate(str(tmp_path), "app-2020-01-01.log", NOW - 30 * 24 * 60 * 60)
+    real_unlink = os.unlink
+
+    def failing_unlink(self, *args, **kwargs):
+        if self.name == "app-2020-01-01.log":
+            raise OSError("disk full")
+        return real_unlink(self, *args, **kwargs)
+
+    from pathlib import Path
+
+    monkeypatch.setattr(Path, "unlink", failing_unlink)
+    sink = file_sink(FileSinkOptions(dir=str(tmp_path), retain_days=14))
+    sink.write(make_entry())
+
+    captured = capsys.readouterr()
+    assert "[logger/file] prune failed:" in captured.err
+    assert "disk full" in captured.err
+    assert os.path.exists(tmp_path / f"app-{TODAY}.log")
+
+
+def test_size_prune_failure_warns_on_stderr(tmp_path, monkeypatch, capsys):
+    backdate(str(tmp_path), "app-2020-01-01.log", NOW, size=4096)
+    from pathlib import Path
+
+    def failing_unlink(self, *args, **kwargs):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "unlink", failing_unlink)
+    sink = file_sink(
+        FileSinkOptions(dir=str(tmp_path), retain_days=0, max_total_size_mb=0.0005)
+    )
+    sink.write(make_entry())
+
+    captured = capsys.readouterr()
+    assert "prune failed" in captured.err
+    assert "permission denied" in captured.err
+
+
+def test_prune_readdir_failure_warns_on_stderr(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+
+    def failing_iterdir(self):
+        raise OSError("readdir failed")
+
+    monkeypatch.setattr(Path, "iterdir", failing_iterdir)
+    sink = file_sink(FileSinkOptions(dir=str(tmp_path)))
+    sink.write(make_entry())
+
+    captured = capsys.readouterr()
+    assert "prune failed" in captured.err
+    assert "readdir failed" in captured.err

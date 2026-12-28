@@ -4,6 +4,8 @@ language's package assert this.
 """
 
 import json
+import os
+from pathlib import Path
 from typing import Any
 
 LEVEL_ICON = {
@@ -67,6 +69,28 @@ def format_plain_text(entry: dict[str, Any]) -> str:
     return f"[{entry['timestamp']}] [{level}] [{tag}] {entry['message']}{meta}\n"
 
 
+def _json_default(value: Any) -> Any:
+    """Fallback for values ``json.dumps`` cannot serialise natively.
+
+    Keeps already-JSON-safe values untouched; only called by ``json.dumps``
+    for types that would otherwise raise ``TypeError``.
+    """
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, os.PathLike):
+        return os.fsdecode(os.fspath(value))
+    item_attr = getattr(value, "item", None)
+    if callable(item_attr):
+        try:
+            scalar = item_attr()
+        except Exception:
+            return str(value)
+        if isinstance(scalar, (str, int, float, bool)) or scalar is None:
+            return scalar
+        return str(scalar)
+    return str(value)
+
+
 def format_json(entry: dict[str, Any]) -> str:
     """One-liner JSON format for structured output (containers, aggregators).
 
@@ -89,7 +113,7 @@ def format_json(entry: dict[str, Any]) -> str:
         obj["data"] = entry["data"]
     if entry.get("error"):
         obj["error"] = _error_json(entry["error"])
-    return json.dumps(obj, separators=(",", ":")) + "\n"
+    return json.dumps(obj, separators=(",", ":"), default=_json_default) + "\n"
 
 
 def format_ansi(entry: dict[str, Any]) -> str:

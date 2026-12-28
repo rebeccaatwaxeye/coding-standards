@@ -6,11 +6,14 @@ thresholds, redaction, formats, rotation and retention.
 
 Example::
 
-    from nocturna_logger import console_sink, create_logger, file_sink
+    from nocturna_logger import LogMeta, create_logger
 
-    log = create_logger("worker", sinks=[console_sink(), file_sink()])
-    log.info("job started", operation="processOrder")
-    log.error("payment failed", error=payment_err, data={"orderId": 42})
+    log = create_logger("orders")
+    log.info("job started", LogMeta(operation="processOrder"))
+    try:
+        raise ValueError("card declined")
+    except ValueError as exc:
+        log.error("payment failed", LogMeta(error=exc, data={"orderId": 42}))
 """
 
 from .global_handlers import install_global_handlers

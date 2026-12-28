@@ -122,3 +122,53 @@ def test_browser_args_appends_error():
     error = {"name": "TypeError", "message": "x"}
     args = format_browser_args(base_entry(error=error))
     assert args[-1] == error
+
+
+# ---- JSON default fallback for non-JSON-serialisable values ----
+
+
+class _FakeScalar:
+    def __init__(self, value):
+        self._value = value
+
+    def item(self):
+        return self._value
+
+
+class _BrokenScalar:
+    def item(self):
+        raise RuntimeError("item failed")
+
+
+class _CustomPathLike:
+    def __fspath__(self):
+        return "/from/fspath"
+
+
+def test_format_json_stringifies_non_json_values():
+    from pathlib import PurePosixPath
+
+    entry = base_entry(
+        data={
+            "path": Path("/tmp/x"),
+            "pure": PurePosixPath("/pure/y"),
+            "fspath": _CustomPathLike(),
+            "scalar": _FakeScalar(3.5),
+            "str_scalar": _FakeScalar("ok"),
+            "none_scalar": _FakeScalar(None),
+            "list_scalar": _FakeScalar([1, 2]),
+            "broken": _BrokenScalar(),
+            "custom": object(),
+        }
+    )
+    parsed = json.loads(format_json(entry))
+    data = parsed["data"]
+    assert data["path"] == "/tmp/x"
+    assert data["pure"] == "/pure/y"
+    assert data["fspath"] == "/from/fspath"
+    assert data["scalar"] == 3.5
+    assert data["str_scalar"] == "ok"
+    assert data["none_scalar"] is None
+    assert data["list_scalar"] == str([1, 2])
+    assert isinstance(data["broken"], str) and "_BrokenScalar" in data["broken"]
+    assert isinstance(data["custom"], str) and data["custom"]

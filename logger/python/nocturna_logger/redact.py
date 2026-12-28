@@ -77,9 +77,9 @@ def redact_value(value: Any, patterns: list[Pattern[str]]) -> Any:
 
 
 def redact_data(data: Any, patterns: list[Pattern[str]]) -> Any:
-    """Redact an entry's ``data`` field. Returns a new value (no mutation).
-    The ``error`` field needs no redaction: it is a fixed
-    ``{name, message, stack, code}`` mapping with no free-form keys.
+    """Redact an entry's ``data`` (or fixed-key ``error`` dict) field.
+    Returns a new value (no mutation). Standard ``error`` payloads use the
+    fixed ``{name, message, stack, code}`` keys and pass through unchanged.
     """
     if data is None:
         return None

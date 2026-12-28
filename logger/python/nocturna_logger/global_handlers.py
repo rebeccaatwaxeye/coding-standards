@@ -6,6 +6,7 @@ should die loudly and be restarted by the supervisor — not limp along in an
 unknown state.
 """
 
+import os
 import sys
 import threading
 import time
@@ -18,22 +19,24 @@ _INSTALLED = False
 
 
 def _log_critical_and_exit(logger: Any, error: LogError, error_type: str) -> None:
-    logger.critical_with(
+    logger.critical(
         "Uncaught exception — process cannot continue",
         LogMeta(error=error, data={"type": error_type}),
     )
     # Give sinks time to flush to file before exiting (mirrors TS: 200ms)
     time.sleep(0.2)
-    import os
-
     os._exit(1)
 
 
-def install_global_handlers(logger: Any) -> None:
-    """Install the global exception handlers. Call once at process start."""
+def install_global_handlers(logger: Any, *, force: bool = False) -> None:
+    """Install the global exception handlers. Call once at process start.
+
+    Pass ``force=True`` to reinstall the hooks bound to a new logger even if
+    handlers were already installed.
+    """
     global _INSTALLED
     with _INSTALL_LOCK:
-        if _INSTALLED:
+        if _INSTALLED and not force:
             return
         _INSTALLED = True
 

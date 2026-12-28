@@ -57,3 +57,23 @@ def test_default_output_is_stdout(capsys, tmp_path, monkeypatch):
     captured = capsys.readouterr()
     assert captured.out != ""
     assert not os.path.exists("logs/structured.jsonl")
+
+
+def test_json_sink_survives_non_json_values_in_data(capsys):
+    from pathlib import Path
+
+    from nocturna_logger import LogMeta, create_logger
+
+    class Scalar:
+        def item(self):
+            return 1.25
+
+    log = create_logger("json-safe", level="INFO", sinks=[JsonSink()])
+    log.info("first", LogMeta(data={"path": Path("/a/b"), "n": Scalar()}))
+    log.info("second", LogMeta(data={"path": Path("/c/d")}))
+
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0])["data"] == {"path": "/a/b", "n": 1.25}
+    assert json.loads(lines[1])["data"]["path"] == "/c/d"

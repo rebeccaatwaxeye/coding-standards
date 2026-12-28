@@ -8,6 +8,7 @@
 
 import contextlib
 import json
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from typing import Any, Callable, Optional, Union
 
 from .levels import resolve_level, should_log
 from .redact import build_patterns, redact_data
-from .sinks import ConsoleSink
+from .sinks import ConsoleSink, json_sink
 from .types import LogMeta, make_entry
 
 # Injectable clock — tests monkeypatch ``nocturna_logger.logger._now``.
@@ -61,7 +62,8 @@ class LoggerOptions:
     production, ``SILENT`` in tests, overridden by the ``LOG_LEVEL`` env var."""
 
     sinks: Optional[list[Any]] = None
-    """Sinks to write to. Default: ``[console_sink()]``."""
+    """Sinks to write to. Default: ``[json_sink()]`` when ``LOG_FORMAT=json``,
+    otherwise ``[ConsoleSink()]``."""
 
     redact_additional: Optional[list[Any]] = None
     """Additional key patterns (regex or case-insensitive substrings) to redact."""
@@ -82,7 +84,7 @@ class Logger:
             options.redact_additional, options.redact_include_defaults
         )
         self._sinks: list[Any] = (
-            options.sinks if options.sinks is not None else [ConsoleSink()]
+            options.sinks if options.sinks is not None else _default_sinks()
         )
         self._disabled: set = set()
 
@@ -128,6 +130,8 @@ class Logger:
 
         # Redact first, always.
         entry["data"] = redact_data(entry.get("data"), self._patterns)
+        if isinstance(entry.get("error"), dict):
+            entry["error"] = redact_data(entry["error"], self._patterns)
 
         for index, sink in enumerate(self._sinks):
             if index in self._disabled:
@@ -170,6 +174,12 @@ class Logger:
             data=meta.data,
             error=normalised_error,
         )
+
+
+def _default_sinks() -> list[Any]:
+    if os.environ.get("LOG_FORMAT", "").strip().lower() == "json":
+        return [json_sink()]
+    return [ConsoleSink()]
 
 
 def _format_message(message: Any) -> str:

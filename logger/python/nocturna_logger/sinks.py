@@ -1,5 +1,6 @@
 """Sinks — console (ANSI), file (daily rotation + retention), JSON (JSONL)."""
 
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -44,8 +45,8 @@ class ConsoleSink(Sink):
 class FileSinkOptions:
     """Options for the file sink."""
 
-    dir: str = "./logs"
-    """Directory to write log files into. Default: ``./logs``."""
+    dir: Optional[str] = None
+    """Directory to write log files into. Default: ``LOG_DIR`` env or ``./logs``."""
 
     retain_days: int = 14
     """How many days of log files to retain. Default: 14. Set to 0 to disable
@@ -68,7 +69,7 @@ class FileSink(Sink):
 
     def __init__(self, options: Optional[FileSinkOptions] = None) -> None:
         self.options = options or FileSinkOptions()
-        self._dir = Path(self.options.dir)
+        self._dir = Path(self.options.dir or os.environ.get("LOG_DIR") or "./logs")
         self._current_path: Optional[Path] = None
         self._current_date: Optional[str] = None
         self._pruned_today = False
@@ -106,8 +107,9 @@ class FileSink(Sink):
                 for path in self._dir.iterdir()
                 if path.name.startswith("app-") and path.name.endswith(".log")
             )
-        except OSError:
-            return  # directory read failed — skip pruning
+        except OSError as exc:
+            _stderr_line(f"[logger/file] prune failed: {exc}")
+            return
 
         now_ms = _now() * 1000.0
         retain_ms = retain_days * 24 * 60 * 60 * 1000.0
@@ -127,8 +129,8 @@ class FileSink(Sink):
                 try:
                     path.unlink()
                     total_size -= stat_result.st_size
-                except OSError:
-                    pass
+                except OSError as exc:
+                    _stderr_line(f"[logger/file] prune failed: {exc}")
 
         # If over total size cap, prune oldest first
         if max_total_size_mb > 0 and total_size > max_bytes:
@@ -140,8 +142,8 @@ class FileSink(Sink):
                     stat_result = path.stat()
                     path.unlink()
                     total_size -= stat_result.st_size
-                except OSError:
-                    pass
+                except OSError as exc:
+                    _stderr_line(f"[logger/file] prune failed: {exc}")
 
     def dispose(self) -> None:
         pass
@@ -149,7 +151,8 @@ class FileSink(Sink):
 
 def file_sink(options: Optional[FileSinkOptions] = None) -> FileSink:
     """Create a file sink writing daily-rotated plain-text logs.
-    Default directory: ``./logs``, retention: 14 days, size cap: 100 MB.
+    Default directory: ``LOG_DIR`` env or ``./logs``, retention: 14 days,
+    size cap: 100 MB.
     """
     return FileSink(options)
 

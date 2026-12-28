@@ -200,3 +200,85 @@ def test_env_level_overrides_default(monkeypatch):
     log.info("hidden")
     log.warn("visible")
     assert [e["level"] for e in sink.entries] == ["WARN"]
+
+
+# ---- default sink selection & error redaction ----
+
+
+def test_default_sinks_honour_log_format_json_env(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("LOG_FORMAT", " JSON ")
+    monkeypatch.setenv("LOG_LEVEL", "INFO")
+    from nocturna_logger.logger import create_logger
+
+    log = create_logger("json-default")
+    log.info("hello", LogMeta(data={"order_id": 7}, trace_id="trace-1"))
+
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    payload = json.loads(lines[0])
+    assert payload["level"] == "INFO"
+    assert payload["module"] == "json-default"
+    assert payload["msg"] == "hello"
+    assert payload["traceId"] == "trace-1"
+    assert payload["data"] == {"order_id": 7}
+
+
+@pytest.mark.parametrize("value", [None, "", "text", "plain"])
+def test_default_sinks_stay_console_for_non_json_log_format(monkeypatch, value):
+    from nocturna_logger import ConsoleSink, create_logger
+
+    if value is None:
+        monkeypatch.delenv("LOG_FORMAT", raising=False)
+    else:
+        monkeypatch.setenv("LOG_FORMAT", value)
+    log = create_logger("console-default")
+    assert len(log._sinks) == 1
+    assert isinstance(log._sinks[0], ConsoleSink)
+
+
+def test_error_dict_passes_through_redact_data(monkeypatch):
+    import nocturna_logger.logger as logger_module
+
+    calls = []
+    original_redact = logger_module.redact_data
+
+    def spy_redact(data, patterns):
+        calls.append(data)
+        return original_redact(data, patterns)
+
+    monkeypatch.setattr(logger_module, "redact_data", spy_redact)
+    sink = CaptureSink()
+    log = build_logger(level="DEBUG", sink=sink)
+    log.error("failed", LogMeta(error={"name": "Custom", "message": "m", "code": "E1"}))
+
+    assert any(isinstance(item, dict) and item.get("name") == "Custom" for item in calls)
+    assert sink.entries[0]["error"] == {"name": "Custom", "message": "m", "code": "E1"}
+
+
+def test_package_docstring_example_runs(monkeypatch):
+    import contextlib
+    import io
+    import json
+    import textwrap
+
+    import nocturna_logger
+
+    assert nocturna_logger.__doc__ is not None
+    block = nocturna_logger.__doc__.split("Example::", 1)[1]
+    code = textwrap.dedent(block).strip()
+    monkeypatch.setenv("LOG_FORMAT", "json")
+    monkeypatch.setenv("LOG_LEVEL", "INFO")
+
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        exec(compile(code, "nocturna_logger.__doc__", "exec"), {})
+
+    lines = buffer.getvalue().splitlines()
+    assert len(lines) == 2
+    parsed = [json.loads(line) for line in lines]
+    assert parsed[0]["msg"] == "job started"
+    assert parsed[0]["op"] == "processOrder"
+    assert parsed[1]["level"] == "ERROR"
+    assert parsed[1]["error"]["message"]
