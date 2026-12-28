@@ -142,6 +142,8 @@ class FileSink(Sink):
                     stat_result = path.stat()
                     path.unlink()
                     total_size -= stat_result.st_size
+                except FileNotFoundError:
+                    continue  # already removed by the age pass (or concurrently)
                 except OSError as exc:
                     _stderr_line(f"[logger/file] prune failed: {exc}")
 

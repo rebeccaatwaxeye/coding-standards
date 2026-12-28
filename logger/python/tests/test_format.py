@@ -4,6 +4,7 @@ byte-for-byte; language-specific extras live at the bottom.
 """
 
 import json
+import os
 from pathlib import Path
 
 from nocturna_logger.format import format_ansi, format_json, format_plain_text
@@ -172,3 +173,64 @@ def test_format_json_stringifies_non_json_values():
     assert data["list_scalar"] == str([1, 2])
     assert isinstance(data["broken"], str) and "_BrokenScalar" in data["broken"]
     assert isinstance(data["custom"], str) and data["custom"]
+
+
+def test_format_json_handles_broken_item_property_and_fspath():
+    class BrokenItemProp:
+        @property
+        def item(self):
+            raise RuntimeError("property access failed")
+
+        def __str__(self):
+            return "broken-item-prop"
+
+    class BrokenFspath(os.PathLike):
+        def __fspath__(self):
+            raise RuntimeError("fspath failed")
+
+        def __str__(self):
+            return "broken-fspath"
+
+    class BrokenEverything:
+        @property
+        def item(self):
+            raise RuntimeError("property failed")
+
+        def __str__(self):
+            raise ValueError("str failed")
+
+    entry = base_entry(
+        data={
+            "item_prop": BrokenItemProp(),
+            "fspath": BrokenFspath(),
+            "both_broken": BrokenEverything(),
+        }
+    )
+    parsed = json.loads(format_json(entry))
+    assert parsed["data"]["item_prop"] == "broken-item-prop"
+    assert parsed["data"]["fspath"] == "broken-fspath"
+    assert parsed["data"]["both_broken"] == "<unprintable BrokenEverything>"
+
+
+def test_json_sink_stays_enabled_with_broken_item_property_and_fspath(capsys):
+    from nocturna_logger import LogMeta, create_logger
+    from nocturna_logger.sinks import JsonSink
+
+    class BrokenItemProp:
+        @property
+        def item(self):
+            raise RuntimeError("property access failed")
+
+    class BrokenFspath(os.PathLike):
+        def __fspath__(self):
+            raise RuntimeError("fspath failed")
+
+    log = create_logger("json-guard", level="INFO", sinks=[JsonSink()])
+    log.info("first", LogMeta(data={"a": BrokenItemProp(), "b": BrokenFspath()}))
+    log.info("second", LogMeta(data={"ok": 1}))
+
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert len(lines) == 2
+    assert "sink failed" not in captured.err
+    assert json.loads(lines[1])["data"] == {"ok": 1}

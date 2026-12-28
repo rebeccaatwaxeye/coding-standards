@@ -69,26 +69,37 @@ def format_plain_text(entry: dict[str, Any]) -> str:
     return f"[{entry['timestamp']}] [{level}] [{tag}] {entry['message']}{meta}\n"
 
 
+def _safe_str(value: Any) -> str:
+    try:
+        return str(value)
+    except Exception:
+        return f"<unprintable {type(value).__name__}>"
+
+
 def _json_default(value: Any) -> Any:
     """Fallback for values ``json.dumps`` cannot serialise natively.
 
     Keeps already-JSON-safe values untouched; only called by ``json.dumps``
-    for types that would otherwise raise ``TypeError``.
+    for types that would otherwise raise ``TypeError``. Never propagates
+    exceptions from custom ``__fspath__`` or ``.item`` accessors.
     """
-    if isinstance(value, Path):
-        return str(value)
-    if isinstance(value, os.PathLike):
-        return os.fsdecode(os.fspath(value))
-    item_attr = getattr(value, "item", None)
-    if callable(item_attr):
-        try:
-            scalar = item_attr()
-        except Exception:
+    try:
+        if isinstance(value, Path):
             return str(value)
-        if isinstance(scalar, (str, int, float, bool)) or scalar is None:
-            return scalar
-        return str(scalar)
-    return str(value)
+        if isinstance(value, os.PathLike):
+            return os.fsdecode(os.fspath(value))
+        item_attr = getattr(value, "item", None)
+        if callable(item_attr):
+            try:
+                scalar = item_attr()
+            except Exception:
+                return _safe_str(value)
+            if isinstance(scalar, (str, int, float, bool)) or scalar is None:
+                return scalar
+            return _safe_str(scalar)
+        return _safe_str(value)
+    except Exception:
+        return _safe_str(value)
 
 
 def format_json(entry: dict[str, Any]) -> str:

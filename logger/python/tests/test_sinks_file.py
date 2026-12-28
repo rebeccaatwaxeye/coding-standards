@@ -207,3 +207,43 @@ def test_prune_readdir_failure_warns_on_stderr(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     assert "prune failed" in captured.err
     assert "readdir failed" in captured.err
+
+
+def test_combined_age_and_size_prune_has_no_spurious_warnings(tmp_path, monkeypatch, capsys):
+    # One expired 2020 file plus two recent files named between it and TODAY.
+    backdate(str(tmp_path), "app-2020-01-01.log", NOW - 30 * 24 * 60 * 60, size=10000)
+    backdate(str(tmp_path), "app-2020-06-01.log", NOW, size=4096)
+    backdate(str(tmp_path), "app-2020-07-01.log", NOW, size=4096)
+
+    # Remaining recent files total ~8.2 KB > 5 KB cap, forcing size-cap loop to walk files.
+    max_mb = 5000.0 / (1024.0 * 1024.0)
+    sink = file_sink(FileSinkOptions(dir=str(tmp_path), retain_days=14, max_total_size_mb=max_mb))
+    sink.write(make_entry())
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert not os.path.exists(tmp_path / "app-2020-01-01.log")
+    assert os.path.exists(tmp_path / f"app-{TODAY}.log")
+
+
+def test_size_prune_real_oserror_still_warns_when_combined_with_age(tmp_path, monkeypatch, capsys):
+    backdate(str(tmp_path), "app-2020-01-01.log", NOW - 30 * 24 * 60 * 60, size=10000)
+    backdate(str(tmp_path), "app-2020-06-01.log", NOW, size=4096)
+    backdate(str(tmp_path), "app-2020-07-01.log", NOW, size=4096)
+    from pathlib import Path
+
+    real_unlink = os.unlink
+
+    def flaky_unlink(self, *args, **kwargs):
+        if self.name == "app-2020-06-01.log":
+            raise PermissionError("locked by another process")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", flaky_unlink)
+    max_mb = 5000.0 / (1024.0 * 1024.0)
+    sink = file_sink(FileSinkOptions(dir=str(tmp_path), retain_days=14, max_total_size_mb=max_mb))
+    sink.write(make_entry())
+
+    captured = capsys.readouterr()
+    assert "prune failed" in captured.err
+    assert "locked by another process" in captured.err
