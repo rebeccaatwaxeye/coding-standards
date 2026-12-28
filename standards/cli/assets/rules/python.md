@@ -71,7 +71,7 @@ except PaymentError as exc:
     raise OrderFailed("payment failed") from exc
 ```
 
-- **Always `raise ... from exc`** — never bare `raise` inside `except`, it loses the cause.
+- Preserve the cause chain with `raise ... from exc` when raising a new exception inside `except` (B904). Bare `raise` re-raises the active exception with its original traceback and is allowed for rethrow (including `asyncio.CancelledError`).
 - Never `except Exception: pass`.
 - Never `except Exception: return None` — the caller cannot distinguish empty from broken.
 - Catch specific exceptions, not bare `Exception`.
@@ -79,7 +79,29 @@ except PaymentError as exc:
 
 ## Logging
 
-Use `structlog`. **Never `print()` for diagnostics.**
+Use reference `nocturna-logger` by default, or another logger that honours the core §9 contract. **Never `print()` for diagnostics** (T20 bans `print()`; CLI entry points or JSON stdout probes may exempt specific files via `per-file-ignores`).
+
+### Logging — reference nocturna-logger (default reference implementation)
+
+```python
+from nocturna_logger import LogMeta, create_logger
+
+log = create_logger("billing")
+
+log.info("order placed", LogMeta(data={"order_id": order.id}, trace_id=trace_id))
+log.error("payment failed", LogMeta(error=exc, data={"order_id": order.id}))
+```
+
+- Methods are `debug` / `info` / `warn` / `error` / `critical` — there is **no `.warning` alias** (use `.warn`) and no `.critical_with`.
+- Pass `LogMeta` **positionally** (`log.info("msg", LogMeta(...))`); keyword extras like `data=` raise `TypeError`.
+- Attach errors via `LogMeta(error=exc)` so name, message, and stack survive — never `str(exc)` or f-strings in the message.
+- Pass context as `LogMeta(data={...})` or `trace_id=...`, not string interpolation; redaction runs automatically by key before sinks.
+- Honour `LOG_LEVEL` override, including `SILENT` for tests (core §9.2). `LOG_FORMAT=json` selects the JSON stdout sink in containers; `LOG_DIR` overrides the default file-sink directory.
+- See core `AGENTS.md` §9 for level semantics and the swallowed-error table.
+
+### Logging — structlog projects only
+
+When a project explicitly standardizes on structlog instead of reference `nocturna-logger`:
 
 ```python
 import structlog

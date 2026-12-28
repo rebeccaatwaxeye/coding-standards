@@ -7,7 +7,7 @@
 
 | Concern | Choice |
 |---|---|
-| Formatter | Prettier 3 |
+| Formatter | Prettier 3 (when an existing codebase uses tabs, set `useTabs: true` explicitly — or use Biome, which defaults to `tab` — so the formatter does not convert indentation inadvertently) |
 | Linter | ESLint (flat config — `eslint.config.js`) |
 | Alternative | Biome 2.5 in place of Prettier + ESLint — `@nocturna/logger/configs` ships both config sets |
 | Config | `printWidth: 100`, `singleQuote: true`, `semi: false`, `trailingComma: "none"` |
@@ -41,13 +41,15 @@ Enable all of: `strict`, `strictNullChecks`, `noImplicitAny`, `noUncheckedIndexe
 
 ## Logging — `@nocturna/logger`
 
+Shared / browser-safe (console sink works in Node and the browser):
+
 ```ts
-import { createLogger, consoleSink, fileSink } from '@nocturna/logger'
+import { createLogger, consoleSink } from '@nocturna/logger'
 
 // Module-scoped — create once per file
 const log = createLogger({
   module: 'checkout',
-  sinks: [consoleSink(), fileSink({ dir: './logs', retainDays: 14 })],
+  sinks: [consoleSink()],
 })
 
 log.info('order placed', { data: { orderId } })          // structured context
@@ -55,6 +57,16 @@ log.warn('retrying payment', { data: { attempt: 2 } })
 log.error('payment failed', { error: err, data: { orderId } })
 ```
 
+Server sinks:
+
+```ts
+import { consoleSink, fileSink } from '@nocturna/logger'
+
+// Node server only — never in browser/renderer bundles (needs node:fs)
+const serverSinks = [consoleSink(), fileSink({ dir: './logs', retainDays: 14 })]
+```
+
+- `fileSink` is for Node servers and Electron main only — keep it out of Svelte/browser client modules (`LOG_DIR` overrides its default `./logs` directory; `LOG_FORMAT=json` selects the JSON stdout sink on Node servers when `sinks` is omitted).
 - `log('message')` is shorthand for `log.info('message')`.
 - Never `console.log` — the linter bans it (`no-console`).
 - Pass errors as the error object, never `String(err)`.
@@ -62,7 +74,7 @@ log.error('payment failed', { error: err, data: { orderId } })
 
 ## Testing
 
-- Vitest. Run with `pnpm test`.
+- Vitest. Run with the package-manager test script (`npm test` or `pnpm test`).
 - Test files adjacent to source (`*.test.ts`).
 - Mock only what you own.
 
