@@ -2,6 +2,46 @@
 
 Notable changes to the `@nocturna/logger` packages and their release pipeline.
 
+## Unreleased
+
+### Fixes
+
+- Python (`logger/python`):
+  - Global crash hooks call `logger.critical(...)` (previously called a
+    nonexistent `critical_with`) and accept `force=True` to rebind hooks
+    to a new logger.
+  - `format_json` uses a safe `default=` fallback for `Path`/`PathLike`,
+    numpy-like `.item()` scalars, and custom objects so `json_sink` is no
+    longer disabled on non-JSON-serialisable values (valid JSON output is
+    byte-identical to the parity fixtures).
+  - Default sinks honour `LOG_FORMAT=json` with `[json_sink()]`; dict
+    errors pass through redaction; `file_sink` honours `LOG_DIR` and
+    reports prune failures as stderr warnings instead of silently passing.
+  - Package docstring example updated to positional `LogMeta` and covered
+    by an executing test.
+- TypeScript (`logger/node`):
+  - Browser `console` args now include redacted `data`, a `{ traceId,
+    operation }` context object, and the error object.
+  - Default sinks select `jsonSink` only for `LOG_FORMAT=json` on Node
+    servers (never in a browser with `window` defined); `fileSink` honours
+    `LOG_DIR`.
+  - Sink failure reporting falls back to `console.error` when
+    `process.stderr` is unavailable instead of throwing.
+  - Exported `./configs/biome.json` subpath and fixed the ESLint snippet
+    usage comment to register the TypeScript plugin and parser.
+- Go (`logger/golang`): `slog` handler context now propagates a trace ID
+  via `WithTraceID` / `TraceIDFromContext` unless an explicit trace
+  attribute is present.
+
+### Documentation
+
+- Standards slices (`python.md`, `typescript.md`): reference
+  `nocturna-logger` as default Python logger with positional `LogMeta`
+  (structlog marked opt-in), bare `raise` rethrow allowed with cause
+  preserved for new wrappers, `consoleSink()` shown in the shared TS
+  example with `fileSink` marked server-only, `npm test` or `pnpm test`
+  documented, and Prettier tab-preservation note added.
+
 ## 0.2.2
 
 ### Fixes
