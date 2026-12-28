@@ -26,8 +26,9 @@ const SlogLevelCritical = slog.Level(12)
 // data (group paths flattened with "."); the first error-valued attribute
 // keyed "error" or "err" fills the entry's structured error, and top-level
 // string attributes keyed "traceId"/"trace_id" or "operation"/"op" are
-// promoted to the entry's trace and operation fields. The record's call
-// site becomes the entry location.
+// promoted to the entry's trace and operation fields; when no trace
+// attribute is present, a trace ID stored via WithTraceID on ctx is used.
+// The record's call site becomes the entry location.
 func (l *Logger) SlogHandler() slog.Handler {
 	return &slogBridge{logger: l}
 }
@@ -42,7 +43,7 @@ func (b *slogBridge) Enabled(_ context.Context, level slog.Level) bool {
 	return shouldLog(mapSlogLevel(level), resolveLevel(b.logger.explicit))
 }
 
-func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
+func (b *slogBridge) Handle(ctx context.Context, record slog.Record) error {
 	meta := Meta{}
 	data := map[string]any{}
 	var add func(groups []string, a slog.Attr)
@@ -94,6 +95,11 @@ func (b *slogBridge) Handle(_ context.Context, record slog.Record) error {
 		add(b.groups, a)
 		return true
 	})
+	if meta.TraceID == "" {
+		if traceID := TraceIDFromContext(ctx); traceID != "" {
+			meta.TraceID = traceID
+		}
+	}
 	if len(data) > 0 {
 		meta.Data = data
 	}
