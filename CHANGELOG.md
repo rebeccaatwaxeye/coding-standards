@@ -2,7 +2,7 @@
 
 Notable changes to the `@nocturna/logger` packages and their release pipeline.
 
-## Unreleased
+## 0.3.0
 
 ### Fixes
 
