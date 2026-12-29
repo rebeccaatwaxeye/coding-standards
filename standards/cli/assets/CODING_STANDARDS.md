@@ -1,7 +1,7 @@
 # Coding Standards
 
-> **Version:** 1.13.1
-> **Last reviewed:** 2026-12-09
+> **Version:** 1.13.2
+> **Last reviewed:** 2026-12-29
 > **Applies to:** All repositories (Laravel, Astro/Svelte, Rust, Python, Go, Infrastructure)
 > **Enforced by:** CI lint gates and pre-commit hooks. Do not rely on manual review for formatting or style.
 > **Distribution:** Installed into repositories as a stamped, read-only snapshot — via the
@@ -497,6 +497,7 @@ no-swallowed-errors rules.
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.13.2 | 2026-12-29 | `python.md` and `typescript.md` slices aligned with the reference logger and project tooling: `python.md` names `nocturna-logger` as default reference logger (positional `LogMeta`, `.warn()`/`.critical()`, error via `LogMeta(error=...)`, `LOG_LEVEL`/`LOG_FORMAT=json`) with `structlog` scoped to structlog-only projects, allows bare `raise` rethrow while chaining new wrappers with `raise ... from exc`, and allows `per-file-ignores` for CLI/JSON probe `print` (`T20`); `typescript.md` permits Biome and `npm test` alongside Prettier/pnpm, shows browser-safe `consoleSink()` in shared example with `fileSink()` marked server-only, and notes `useTabs: true` for tab-indented Prettier codebases. No core section rule changes. |
 | 1.13.1 | 2026-12-09 | §14.7: pruning-disable semantics specified (`0` disables a dimension; negative in Go, where zero means "default") — fixes the documented-but-broken `retainDays: 0` across the TS/Rust/Python/PHP file sinks. Installer contract: the embedded version line in installed AGENTS.md is now rewritten from the doc version, so it can never drift. No rule changes. |
 | 1.13.0 | 2026-12-09 | §14.9: Go reference implementation added (`nocturna.dev/coding-standards/logger/golang`, `logger/golang/`) — stdlib-only, slog.Handler adapter, deferred Recover panic handler; seven packages now share one version, with the Go module versioned by its `logger/golang/vX.Y.Z` tag. §14.10 points Go projects at the reference implementation. |
 | 1.12.0 | 2026-12-09 | Go added as a first-class stack: new §8.5 (gofmt + golangci-lint floor, `%w` cause preservation, `log/slog` logging), §5 error-check bullet, §14.10 idiomatic-library row, and a `golang` rules slice in all three agent installers. |
